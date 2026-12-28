@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -28,7 +29,8 @@ class SettingsRepository(private val context: Context) {
     val SAVED_ACCOUNT_EMAIL = stringPreferencesKey("saved_account_email")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val SYNC_SYSTEM_BARS = booleanPreferencesKey("sync_system_bars")
-    val BIG_SCREEN_MODE = booleanPreferencesKey("big_screen_mode")
+    val GRID_COLUMNS = intPreferencesKey("grid_columns")
+    val LEGACY_GRID_COLUMNS = intPreferencesKey("big_screen_grid_columns")
 
     val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
     val SKIP_VIDEO_ADS = booleanPreferencesKey("skip_video_ads")
@@ -100,7 +102,8 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.SAVED_ACCOUNT_EMAIL] = settings.savedAccountEmail
       prefs[Keys.THEME_MODE] = settings.themeMode.name
       prefs[Keys.SYNC_SYSTEM_BARS] = settings.syncSystemBars
-      prefs[Keys.BIG_SCREEN_MODE] = settings.bigScreenMode
+      prefs[Keys.GRID_COLUMNS] =
+        com.example.webview.BigScreenModeScripts.sanitizeGridColumns(settings.gridColumns)
 
       prefs[Keys.ADBLOCK_ENABLED] = settings.adBlockEnabled
       prefs[Keys.SKIP_VIDEO_ADS] = settings.skipVideoAds
@@ -330,7 +333,10 @@ class SettingsRepository(private val context: Context) {
       savedAccountEmail = this[Keys.SAVED_ACCOUNT_EMAIL] ?: defaultSettings.savedAccountEmail,
       themeMode = ThemeMode.fromName(this[Keys.THEME_MODE]),
       syncSystemBars = this[Keys.SYNC_SYSTEM_BARS] ?: defaultSettings.syncSystemBars,
-      bigScreenMode = this[Keys.BIG_SCREEN_MODE] ?: defaultSettings.bigScreenMode,
+      gridColumns =
+        com.example.webview.BigScreenModeScripts.sanitizeGridColumns(
+          this[Keys.GRID_COLUMNS] ?: this[Keys.LEGACY_GRID_COLUMNS] ?: defaultSettings.gridColumns,
+        ),
       adBlockEnabled = this[Keys.ADBLOCK_ENABLED] ?: defaultSettings.adBlockEnabled,
       skipVideoAds = this[Keys.SKIP_VIDEO_ADS] ?: defaultSettings.skipVideoAds,
       hideCosmeticAds = this[Keys.HIDE_COSMETIC_ADS] ?: defaultSettings.hideCosmeticAds,

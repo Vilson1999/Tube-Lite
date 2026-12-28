@@ -254,7 +254,8 @@ object YouTubeAdBlocker {
         ThemeMode.DARK -> "dark"
       }
     val quality = if (isLite) com.example.data.VideoQualityPref.SD360.playerLevel else settings.defaultVideoQuality.playerLevel
-    return """{"ad":${settings.adBlockEnabled},"skip":${settings.skipVideoAds},"css":${settings.hideCosmeticAds},"shorts":${settings.blockShortsAds},"audio":${settings.audioMode},"bgPlay":${settings.backgroundPlayback},"bigGrid":${settings.bigScreenMode},"dataSaver":${settings.dataSaverMode},"lite":$isLite,"quality":"$quality","theme":"$forceMode","dark":$effectiveDarkTheme}"""
+    val gridCols = BigScreenModeScripts.sanitizeGridColumns(settings.gridColumns)
+    return """{"ad":${settings.adBlockEnabled},"skip":${settings.skipVideoAds},"css":${settings.hideCosmeticAds},"shorts":${settings.blockShortsAds},"audio":${settings.audioMode},"bgPlay":${settings.backgroundPlayback},"gridCols":$gridCols,"dataSaver":${settings.dataSaverMode},"lite":$isLite,"quality":"$quality","theme":"$forceMode","dark":$effectiveDarkTheme}"""
   }
 
   fun buildUpdateConfigScript(
@@ -264,7 +265,7 @@ object YouTubeAdBlocker {
   ): String {
     val cfg = buildConfigJson(settings, effectiveDarkTheme, isLite)
     val watchPatch = WatchModeScripts.buildStatePatch(settings)
-    val bigScreenPatch = BigScreenModeScripts.buildStatePatch(settings.bigScreenMode)
+    val bigScreenPatch = BigScreenModeScripts.buildStatePatch(settings.gridColumns)
     return """(function(){window.__tfCfg=$cfg;window.__stDataSaver=${settings.dataSaverMode};if(window.__tfSync){window.__tfSync();}if(window.__stSyncSkeletons){window.__stSyncSkeletons();}})();$watchPatch$bigScreenPatch"""
   }
 
@@ -294,16 +295,7 @@ object YouTubeAdBlocker {
         initialDataSaver = settings.dataSaverMode,
         enablePip = enablePip,
       )
-    val bigScreenScript =
-      if (!includeLiteCss || settings.bigScreenMode) {
-        BigScreenModeScripts.buildBigScreenGridScript(settings.bigScreenMode)
-      } else {
-        ""
-      }
-    return if (bigScreenScript.isNotEmpty()) {
-      "$coreJs\n$liteCssScript\n$skeletonScript\n$watchScript\n$bigScreenScript"
-    } else {
-      "$coreJs\n$liteCssScript\n$skeletonScript\n$watchScript"
-    }
+    val gridScript = BigScreenModeScripts.buildGridScript(settings.gridColumns)
+    return "$coreJs\n$liteCssScript\n$skeletonScript\n$watchScript\n$gridScript"
   }
 }

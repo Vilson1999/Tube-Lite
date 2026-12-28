@@ -1,5 +1,5 @@
 (function(){
-  window.__stBigScreen = __INIT_BIGSCREEN__;
+  window.__stGridCols = __INIT_GRID_COLS__;
   if (window.__stBigScreenInstalled) {
     if (window.__stSyncBigScreen) window.__stSyncBigScreen();
     return;
@@ -17,27 +17,15 @@
     return (location.pathname || '').indexOf('/shorts') === 0;
   }
 
-  var BP_2_COL = __BP_2_COL__;
-  var BP_3_COL = __BP_3_COL__;
-
-  function getGridColumnsForWidth(w) {
-    if (w >= BP_3_COL) return 3;
-    if (w >= BP_2_COL) return 2;
-    return 1;
+  function getSelectedGridCols() {
+    var c = Number(window.__stGridCols);
+    return (c === 2 || c === 3) ? c : 1;
   }
 
-  function getDeviceTierForWidth(w) {
-    if (w >= BP_3_COL) return 'big_tablet';
-    if (w >= BP_2_COL) return 'small_tablet';
+  function getDeviceTierForCols(cols) {
+    if (cols === 3) return 'big_tablet';
+    if (cols === 2) return 'small_tablet';
     return 'mobile';
-  }
-
-  function getViewportWidthDp() {
-    return window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0) || 360;
-  }
-
-  function getGridColumns() {
-    return getGridColumnsForWidth(getViewportWidthDp());
   }
 
   function isWatchPage() {
@@ -917,7 +905,6 @@
     var candidateLists = document.querySelectorAll(
       'ytm-rich-grid-renderer #contents, ytm-rich-grid-renderer .rich-grid-contents, ytm-section-list-renderer > lazy-list, ytm-item-section-renderer > lazy-list, ytm-watch-next-secondary-results-renderer > lazy-list, ytm-watch-next-secondary-results-renderer #contents, ytd-rich-grid-renderer #contents, ytd-watch-next-secondary-results-renderer #items'
     );
-    var listWidthWrites = [];
     for (var j = 0; j < candidateLists.length; j++) {
       var list = candidateLists[j];
       if (!list || isInsideExcludedSection(list)) continue;
@@ -947,36 +934,11 @@
         }
       }
       if (regularVideoCount >= 1) {
-        var curVpW = getViewportWidthDp();
-        if (list.getAttribute('data-st-single-list') === '1' && curVpW === lastMeasuredVpWidth) {
-          listWidthWrites.push([list, -1]);
-        } else {
-          var rect = list.getBoundingClientRect ? list.getBoundingClientRect() : null;
-          var lw = rect && rect.width > 0 ? Math.round(rect.width) : 0;
-          listWidthWrites.push([list, lw]);
-        }
+        if (list.getAttribute('data-st-single-list') !== '1') list.setAttribute('data-st-single-list', '1');
       } else {
         if (list.hasAttribute('data-st-single-list')) list.removeAttribute('data-st-single-list');
-        if (list.hasAttribute('data-st-list-cols')) list.removeAttribute('data-st-list-cols');
       }
-    }
-    var vpCols = getGridColumns();
-    lastMeasuredVpWidth = getViewportWidthDp();
-    for (var lwIdx = 0; lwIdx < listWidthWrites.length; lwIdx++) {
-      var targetList = listWidthWrites[lwIdx][0];
-      var targetW = listWidthWrites[lwIdx][1];
-      if (targetW === -1) continue;
-      if (targetList.getAttribute('data-st-single-list') !== '1') targetList.setAttribute('data-st-single-list', '1');
-      if (targetW > 0) {
-        var listCols = String(getGridColumnsForWidth(targetW));
-        if (Number(listCols) < vpCols) {
-          if (targetList.getAttribute('data-st-list-cols') !== listCols) targetList.setAttribute('data-st-list-cols', listCols);
-        } else if (targetList.hasAttribute('data-st-list-cols')) {
-          targetList.removeAttribute('data-st-list-cols');
-        }
-      } else if (targetList.hasAttribute('data-st-list-cols')) {
-        targetList.removeAttribute('data-st-list-cols');
-      }
+      if (list.hasAttribute('data-st-list-cols')) list.removeAttribute('data-st-list-cols');
     }
 
     var deferThumbUpgrade = isVideoStartingOnWatch();
@@ -1020,7 +982,6 @@
     }
   }
 
-  var lastMeasuredVpWidth = 0;
   function applyBigScreenMode() {
     if (window.__tfInBg || window.__stInPopup || isLiteScrolling) return;
     var root = document.documentElement;
@@ -1044,17 +1005,9 @@
       scanShortsSingleRow();
     }
 
-    var enabled = window.__stBigScreen !== false;
-    if (!enabled) {
-      if (root.hasAttribute('data-st-single-poster')) root.removeAttribute('data-st-single-poster');
-      if (root.hasAttribute('data-st-grid-cols')) root.removeAttribute('data-st-grid-cols');
-      if (root.hasAttribute('data-st-device-tier')) root.removeAttribute('data-st-device-tier');
-      return;
-    }
-
-    var vw = getViewportWidthDp();
-    var nextCols = String(getGridColumnsForWidth(vw));
-    var nextTier = getDeviceTierForWidth(vw);
+    var cols = getSelectedGridCols();
+    var nextCols = String(cols);
+    var nextTier = getDeviceTierForCols(cols);
     if (root.getAttribute('data-st-single-poster') !== '1') root.setAttribute('data-st-single-poster', '1');
     if (root.getAttribute('data-st-grid-cols') !== nextCols) root.setAttribute('data-st-grid-cols', nextCols);
     if (root.getAttribute('data-st-device-tier') !== nextTier) root.setAttribute('data-st-device-tier', nextTier);

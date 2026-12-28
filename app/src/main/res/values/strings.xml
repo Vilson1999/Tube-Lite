@@ -90,8 +90,11 @@
     <string name="setting_theme_dark">Dark</string>
     <string name="setting_sync_system_bars">Sync system bars</string>
     <string name="setting_sync_system_bars_desc">Match status and navigation bar colors to YouTube</string>
-    <string name="setting_big_screen_grid">Big Screen Grid</string>
-    <string name="setting_big_screen_grid_desc">Keep compact multi-column video cards and smooth Shorts rows</string>
+    <string name="setting_grid_view">Grid View</string>
+    <string name="setting_grid_view_desc">Choose 1, 2, or 3 video columns for Home, Search, and Related</string>
+    <string name="setting_grid_1_col">1 Grid</string>
+    <string name="setting_grid_2_col">2 Grid</string>
+    <string name="setting_grid_3_col">3 Grid</string>
     <string name="setting_data_saver">Data Saver</string>
     <string name="setting_data_saver_desc">Cap video at 360p, pause feed previews, and use lighter thumbnails</string>
     <string name="setting_audio_mode_desc">Play audio only and save mobile data while listening</string>

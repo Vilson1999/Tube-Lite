@@ -40,7 +40,7 @@ data class AppSettings(
   // Appearance
   val themeMode: ThemeMode = ThemeMode.AUTO,
   val syncSystemBars: Boolean = true,
-  val bigScreenMode: Boolean = true,
+  val gridColumns: Int = 1,
 
   // YouTube Ad Blocker
   val adBlockEnabled: Boolean = true,

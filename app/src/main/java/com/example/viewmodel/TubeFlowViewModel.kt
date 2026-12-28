@@ -342,8 +342,9 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     persistSettings { it.copy(syncSystemBars = enabled) }
   }
 
-  fun setBigScreenMode(enabled: Boolean) {
-    persistSettings { it.copy(bigScreenMode = enabled) }
+  fun setGridColumns(columns: Int) {
+    val safeCols = com.example.webview.BigScreenModeScripts.sanitizeGridColumns(columns)
+    persistSettings { it.copy(gridColumns = safeCols) }
     _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 

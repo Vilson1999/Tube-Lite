@@ -56,7 +56,7 @@ fun AppSettingsModal(
   onDismiss: () -> Unit,
   onThemeModeChanged: (ThemeMode) -> Unit,
   onSyncSystemBarsChanged: (Boolean) -> Unit,
-  onBigScreenModeChanged: (Boolean) -> Unit,
+  onGridColumnsChanged: (Int) -> Unit,
   onDataSaverChanged: (Boolean) -> Unit,
   onAudioModeChanged: (Boolean) -> Unit,
   onAutoEnterPipChanged: (Boolean) -> Unit,
@@ -166,13 +166,41 @@ fun AppSettingsModal(
               testTag = "setting_sync_system_bars",
             )
             SettingsDivider()
-            SettingsSwitchRow(
-              title = stringResource(R.string.setting_big_screen_grid),
-              subtitle = stringResource(R.string.setting_big_screen_grid_desc),
-              checked = settings.bigScreenMode,
-              onCheckedChange = onBigScreenModeChanged,
-              testTag = "setting_big_screen_grid",
-            )
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = stringResource(R.string.setting_grid_view),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+              )
+              Text(
+                text = stringResource(R.string.setting_grid_view_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                listOf(
+                  1 to R.string.setting_grid_1_col,
+                  2 to R.string.setting_grid_2_col,
+                  3 to R.string.setting_grid_3_col,
+                ).forEach { (cols, labelRes) ->
+                  FilterChip(
+                    selected = settings.gridColumns == cols,
+                    onClick = { onGridColumnsChanged(cols) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier =
+                      Modifier.weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("setting_grid_${cols}_col"),
+                  )
+                }
+              }
+            }
           }
         }
 

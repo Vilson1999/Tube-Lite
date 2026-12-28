@@ -733,7 +733,7 @@ fun TubeFlowScreen(
   LaunchedEffect(
     effectiveDarkTheme,
     state.settings.themeMode,
-    state.settings.bigScreenMode,
+    state.settings.gridColumns,
     state.settings.dataSaverMode,
     state.settings.defaultVideoQuality,
     webViewRef,
@@ -1096,7 +1096,7 @@ fun TubeFlowScreen(
       onDismiss = viewModel::closeSettings,
       onThemeModeChanged = viewModel::setThemeMode,
       onSyncSystemBarsChanged = viewModel::setSyncSystemBars,
-      onBigScreenModeChanged = viewModel::setBigScreenMode,
+      onGridColumnsChanged = viewModel::setGridColumns,
       onDataSaverChanged = viewModel::setDataSaverMode,
       onAudioModeChanged = viewModel::setAudioMode,
       onAutoEnterPipChanged = viewModel::setAutoEnterPip,

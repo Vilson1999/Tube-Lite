@@ -479,22 +479,17 @@ class SonTubeTest {
   }
 
   @Test
-  fun `responsive grid view breakpoints apply cleanly while keeping shorts in a single row`() {
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.MOBILE, com.example.webview.BigScreenModeScripts.computeDeviceTier(360))
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.MOBILE, com.example.webview.BigScreenModeScripts.computeDeviceTier(489))
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.SMALL_TABLET, com.example.webview.BigScreenModeScripts.computeDeviceTier(490))
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.SMALL_TABLET, com.example.webview.BigScreenModeScripts.computeDeviceTier(599))
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.BIG_TABLET, com.example.webview.BigScreenModeScripts.computeDeviceTier(600))
-    assertEquals(com.example.webview.BigScreenModeScripts.DeviceTier.BIG_TABLET, com.example.webview.BigScreenModeScripts.computeDeviceTier(1280))
-    assertEquals(1, com.example.webview.BigScreenModeScripts.computeGridColumns(360, 800))
-    assertEquals(1, com.example.webview.BigScreenModeScripts.computeGridColumns(489, 800))
-    assertEquals(2, com.example.webview.BigScreenModeScripts.computeGridColumns(490, 900))
-    assertEquals(2, com.example.webview.BigScreenModeScripts.computeGridColumns(599, 900))
-    assertEquals(3, com.example.webview.BigScreenModeScripts.computeGridColumns(600, 900))
-    assertEquals(3, com.example.webview.BigScreenModeScripts.computeGridColumns(960, 720))
-    assertEquals(3, com.example.webview.BigScreenModeScripts.computeGridColumns(1280, 800))
+  fun `manual grid view supports 1 2 3 columns while keeping shorts in a single row`() {
+    assertEquals(1, com.example.webview.BigScreenModeScripts.sanitizeGridColumns(0))
+    assertEquals(1, com.example.webview.BigScreenModeScripts.sanitizeGridColumns(1))
+    assertEquals(2, com.example.webview.BigScreenModeScripts.sanitizeGridColumns(2))
+    assertEquals(3, com.example.webview.BigScreenModeScripts.sanitizeGridColumns(3))
+    assertEquals(1, com.example.webview.BigScreenModeScripts.sanitizeGridColumns(9))
+    assertEquals("mobile", com.example.webview.BigScreenModeScripts.tierForColumns(1))
+    assertEquals("small_tablet", com.example.webview.BigScreenModeScripts.tierForColumns(2))
+    assertEquals("big_tablet", com.example.webview.BigScreenModeScripts.tierForColumns(3))
 
-    val js = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val js = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("Should enforce single poster view across Home, Search, and Related", js.contains("data-st-single-poster") && js.contains("flex-direction:column !important") && js.contains("grid-template-columns:minmax(0,1fr) !important"))
     assertTrue("Should stack compact horizontal cards into single poster layout", js.contains("ytm-compact-video-renderer") && js.contains("data-st-poster-stack") && js.contains("scanSinglePosterCards()"))
     assertTrue("Should keep regular video posters full-width 16:9", js.contains("aspect-ratio:16 / 9 !important"))
@@ -510,8 +505,13 @@ class SonTubeTest {
     assertTrue("Should keep Shorts header separate using a scroll track and prevent nested item overlap", js.contains("data-st-shorts-track") && js.contains("markShortThumbnailContainer") && js.contains("width:148px !important") && js.contains("min-width:148px !important"))
     assertTrue("Should give flattened Shorts rows higher specificity than row rules", js.contains(":not([data-st-shorts-row-flatten=\"1\"])"))
     assertTrue("Should keep channel avatar images circular instead of stretching", js.contains("aspect-ratio:1 / 1 !important"))
-    assertTrue("Should inject exact 490/600 dp breakpoints and mobile/small_tablet/big_tablet modes", js.contains("var BP_2_COL = 490;") && js.contains("var BP_3_COL = 600;") && js.contains("data-st-device-tier") && js.contains("small_tablet") && js.contains("big_tablet") && js.contains("repeat(2,minmax(0,1fr))") && js.contains("repeat(3,minmax(0,1fr))"))
-    assertTrue("Should guard narrow containers with data-st-list-cols and support rich-grid-contents", js.contains("data-st-list-cols") && js.contains(".rich-grid-contents"))
+    assertFalse("Automatic screen-size breakpoints must be removed", js.contains("BP_2_COL") || js.contains("BP_3_COL") || js.contains("getViewportWidthDp"))
+    assertTrue("Manual grid view script must support 1/2/3 tiers", js.contains("window.__stGridCols = 1;") && js.contains("data-st-device-tier") && js.contains("small_tablet") && js.contains("big_tablet") && js.contains("repeat(2,minmax(0,1fr))") && js.contains("repeat(3,minmax(0,1fr))"))
+    assertTrue("Grid script patch must emit __stGridCols", com.example.webview.BigScreenModeScripts.buildStatePatch(3).contains("window.__stGridCols=3;"))
+    val modalFile = listOf(java.io.File("src/main/java/com/example/ui/components/AppSettingsModal.kt"), java.io.File("app/src/main/java/com/example/ui/components/AppSettingsModal.kt")).first { it.isFile }
+    val modalSrc = modalFile.readText()
+    assertTrue("Settings modal must include 1, 2, and 3 Grid buttons", modalSrc.contains("setting_grid_1_col") && modalSrc.contains("setting_grid_2_col") && modalSrc.contains("setting_grid_3_col"))
+    assertFalse("Big Screen switch must be removed from Settings modal", modalSrc.contains("setting_big_screen_grid"))
     assertTrue("Non-video items must span full width in 2/3-column grids", js.contains(":not([data-st-poster-card=\"1\"])"))
     assertFalse("Must never use innerHTML", js.contains(".innerHTML"))
 
@@ -520,11 +520,11 @@ class SonTubeTest {
     assertFalse("Lite engine must not crop thumbnails to 16:10", liteEngineJs.contains("aspect-ratio:16 / 10"))
     assertTrue("Lite engine should use crisp 16:9 thumbnails", liteEngineJs.contains("aspect-ratio:16 / 9 !important"))
 
-    val coreC = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = true), effectiveDarkTheme = true, includeLiteCss = true)
-    val coreW = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = true), effectiveDarkTheme = true, includeLiteCss = false)
-    assertTrue("SonTube Lite must include Single Poster View script", coreC.contains("__stBigScreenInstalled"))
-    assertTrue("SonTube must include Single Poster View script", coreW.contains("__stBigScreenInstalled"))
-    assertTrue("Config JSON must include bigGrid flag", coreC.contains("\"bigGrid\":true"))
+    val coreC = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(gridColumns = 2), effectiveDarkTheme = true, includeLiteCss = true)
+    val coreW = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(gridColumns = 3), effectiveDarkTheme = true, includeLiteCss = false)
+    assertTrue("SonTube Lite must include manual Grid View script", coreC.contains("__stBigScreenInstalled") && coreC.contains("window.__stGridCols = 2;"))
+    assertTrue("SonTube must include manual Grid View script", coreW.contains("__stBigScreenInstalled") && coreW.contains("window.__stGridCols = 3;"))
+    assertTrue("Config JSON must include gridCols", coreC.contains("\"gridCols\":2") && coreW.contains("\"gridCols\":3"))
     assertTrue("Core script must hide active ad video frame to eliminate ad flash", coreC.contains("data-st-ad-active") && coreC.contains("#movie_player.ad-showing video"))
     assertTrue("Core script must use fast startup burst and 16x fallback for ad skipping", coreC.contains("function startFastAdBurst()") && coreC.contains("video.playbackRate = 16"))
     assertTrue("Core script must include unmuted autoplay helper", coreC.contains("function ensureUnmutedAutoplay("))
@@ -645,7 +645,7 @@ class SonTubeTest {
 
   @Test
   fun `video startup avoids play spam, layout thrash, duplicate timers, and premature thumbnail upgrades`() {
-    val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = true), effectiveDarkTheme = true)
+    val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(gridColumns = 1), effectiveDarkTheme = true)
     val firstBurstIdx = coreJs.indexOf("function startFastAdBurst()")
     assertTrue("Core script must define startFastAdBurst", firstBurstIdx >= 0)
     assertEquals(
@@ -657,7 +657,7 @@ class SonTubeTest {
     assertTrue("Must cache topbar contrast SVG scans", coreJs.contains("lastTopbarContrastKey"))
     assertTrue("Must debounce html/body MutationObserver theme checks", coreJs.contains("htmlObsTimer"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("Must defer thumbnail upgrades while video is starting on watch", gridJs.contains("function isVideoStartingOnWatch()"))
     assertTrue("Must batch getComputedStyle reads before writing stack attributes", gridJs.contains("pendingStacks") && gridJs.contains("data-st-poster-scanned"))
     assertTrue("Must ignore mutations inside #movie_player", gridJs.contains("tgt.closest('#movie_player, .html5-video-player')"))
@@ -743,7 +743,7 @@ class SonTubeTest {
     assertTrue("Watch script must include Save/Bookmark pill", watchJs.contains("st-pill-bookmark") && watchJs.contains("window.__stSetBookmarkIds"))
     assertTrue("Watch script must support lock-screen seek action", watchJs.contains("action.indexOf('seek:') === 0"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("BigScreen script must skip hqdefault upgrades when Data Saver is ON", gridJs.contains("window.__stDataSaver"))
   }
 
@@ -817,7 +817,7 @@ class SonTubeTest {
 
   @Test
   fun `shorts layout promotes card wrappers and prevents per-poster horizontal scrolling`() {
-    val js = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val js = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("Must promote single-Short wrapper divs inside rows", js.contains("function promoteSingleShortCard("))
     assertTrue("Must count distinct Shorts so single-card wrappers never become rows", js.contains("function countDistinctShorts("))
     assertTrue("Must clear stale or nested row attributes", js.contains("function clearStaleShortsRowAttrs("))
@@ -1046,7 +1046,7 @@ class SonTubeTest {
     assertTrue("Watch script must clear unstick marks when leaving watch pages", watchJs.contains("function clearWatchUnstickMarks()"))
     assertFalse("Watch script must never use innerHTML", watchJs.contains(".innerHTML"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("Shorts row must reserve trailing right-edge spacer via ::after", gridJs.contains("::after") && gridJs.contains("scroll-padding-right:16px !important") && gridJs.contains("scroll-snap-align:end !important"))
     assertTrue("Shorts shelf must zero out horizontal margins and padding", gridJs.contains("margin-left:0 !important;margin-right:0 !important;padding-left:0 !important;padding-right:0 !important"))
     assertFalse("BigScreen script must never use innerHTML", gridJs.contains(".innerHTML"))
@@ -1061,17 +1061,17 @@ class SonTubeTest {
     assertTrue("Lite config JSON must expose lite:true", liteCfg.contains("\"lite\":true"))
     assertTrue("Full config JSON must expose lite:false", fullCfg.contains("\"lite\":false"))
 
-    val liteGridOff = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = false), effectiveDarkTheme = false, includeLiteCss = true)
-    val fullGridOff = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = false), effectiveDarkTheme = false, includeLiteCss = false)
-    assertFalse("Lite must skip BigScreen grid script when bigScreenMode is off", liteGridOff.contains("__stBigScreenInstalled"))
-    assertTrue("Full SonTube must keep BigScreen grid script behavior", fullGridOff.contains("__stBigScreenInstalled"))
+    val liteGridDefault = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = false, includeLiteCss = true)
+    val fullGridDefault = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = false, includeLiteCss = false)
+    assertTrue("SonTube Lite must include manual Grid View script", liteGridDefault.contains("__stBigScreenInstalled"))
+    assertTrue("Full SonTube must include manual Grid View script", fullGridDefault.contains("__stBigScreenInstalled"))
 
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = false, includeLiteCss = true)
     assertTrue("Core JS must use metadata preload on Lite/DataSaver", coreJs.contains("'metadata'"))
     assertTrue("Core JS must slow housekeeping interval to 5000ms on Lite", coreJs.contains("housekeepMs") && coreJs.contains("5000"))
     assertFalse("Core JS must never use innerHTML", coreJs.contains(".innerHTML"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("BigScreen JS must skip hqdefault upgrades on Lite", gridJs.contains("isLiteMode") && gridJs.contains("window.__tfCfg.lite"))
     assertTrue("BigScreen JS must pause MutationObserver scans while scrolling on Lite", gridJs.contains("isLiteScrolling"))
     assertFalse("BigScreen JS must never use innerHTML", gridJs.contains(".innerHTML"))
@@ -1279,7 +1279,7 @@ class SonTubeTest {
 
   @Test
   fun `shorts cards isolate stacking context below watch player`() {
-    val gridJs = com.example.webview.BigScreenModeScripts.buildBigScreenGridScript(true)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     val isolatedRule = "z-index:0 !important;isolation:isolate !important;"
     val occurrences = gridJs.split(isolatedRule).size - 1
     assertTrue(
@@ -1495,7 +1495,7 @@ class SonTubeTest {
         enablePip = false,
       ),
       "core_standard" to YouTubeAdBlocker.buildCoreInjectionScript(
-        settings = AppSettings(dataSaverMode = false, bigScreenMode = true),
+        settings = AppSettings(dataSaverMode = false, gridColumns = 2),
         effectiveDarkTheme = false,
         includeLiteCss = false,
         enablePip = true,
@@ -1515,6 +1515,9 @@ class SonTubeTest {
       "bookmark_ids" to WatchModeScripts.buildBookmarkIdsPatch(listOf("abc123", "xyz789")),
       "watch_pills_pip" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, initialDataSaver = false, enablePip = true),
       "watch_pills_lite" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true, enablePip = false),
+      "grid_1" to com.example.webview.BigScreenModeScripts.buildGridScript(1),
+      "grid_2" to com.example.webview.BigScreenModeScripts.buildGridScript(2),
+      "grid_3" to com.example.webview.BigScreenModeScripts.buildGridScript(3),
     )
 
     val tmpDir = kotlin.io.path.createTempDirectory("sontube-js-check").toFile()
