@@ -1479,4 +1479,55 @@ class SonTubeTest {
     val screenFile = listOf(java.io.File("src/main/java/com/example/ui/TubeFlowScreen.kt"), java.io.File("app/src/main/java/com/example/ui/TubeFlowScreen.kt")).first { it.isFile }
     assertTrue("TubeFlowScreen must gate graphicsLayer behind isNavAnimating", screenFile.readText().contains("isNavAnimating"))
   }
+
+  @Test
+  fun `all rendered injected javascript scripts pass node syntax check`() {
+    val nodeCheck = runCatching {
+      ProcessBuilder("node", "--version").redirectErrorStream(true).start().waitFor() == 0
+    }.getOrDefault(false)
+    org.junit.Assume.assumeTrue("node is required for JS syntax verification", nodeCheck)
+
+    val scripts = linkedMapOf(
+      "core_lite" to YouTubeAdBlocker.buildCoreInjectionScript(
+        settings = AppSettings(dataSaverMode = true),
+        effectiveDarkTheme = true,
+        includeLiteCss = true,
+        enablePip = false,
+      ),
+      "core_standard" to YouTubeAdBlocker.buildCoreInjectionScript(
+        settings = AppSettings(dataSaverMode = false, bigScreenMode = true),
+        effectiveDarkTheme = false,
+        includeLiteCss = false,
+        enablePip = true,
+      ),
+      "update_cfg_lite" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = true), true, isLite = true),
+      "update_cfg_standard" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = false), false, isLite = false),
+      "mini_audio_on" to WatchModeScripts.buildMiniBarAudioScript(true),
+      "mini_audio_off" to WatchModeScripts.buildMiniBarAudioScript(false),
+      "browse_mute_on" to WatchModeScripts.buildBrowseMuteScript(true),
+      "browse_mute_off" to WatchModeScripts.buildBrowseMuteScript(false),
+      "popup_on" to WatchModeScripts.buildPopupModeScript(true, wasPlayingHint = true),
+      "popup_off" to WatchModeScripts.buildPopupModeScript(false),
+      "pause" to WatchModeScripts.buildPauseScript(),
+      "bg_true" to WatchModeScripts.buildBackgroundTransition(true),
+      "bg_false" to WatchModeScripts.buildBackgroundTransition(false),
+      "media_action" to WatchModeScripts.buildMediaActionScript("play"),
+      "bookmark_ids" to WatchModeScripts.buildBookmarkIdsPatch(listOf("abc123", "xyz789")),
+      "watch_pills_pip" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, initialDataSaver = false, enablePip = true),
+      "watch_pills_lite" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true, enablePip = false),
+    )
+
+    val tmpDir = kotlin.io.path.createTempDirectory("sontube-js-check").toFile()
+    try {
+      for ((name, source) in scripts) {
+        val file = java.io.File(tmpDir, "$name.js").apply { writeText(source) }
+        val proc = ProcessBuilder("node", "--check", file.absolutePath).redirectErrorStream(true).start()
+        val output = proc.inputStream.bufferedReader().readText()
+        val exitCode = proc.waitFor()
+        assertEquals("JS syntax error in $name:\n$output", 0, exitCode)
+      }
+    } finally {
+      tmpDir.deleteRecursively()
+    }
+  }
 }

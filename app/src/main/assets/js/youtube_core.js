@@ -207,6 +207,7 @@
       }
     } else if (root.hasAttribute('data-st-data-saver')) {
       root.removeAttribute('data-st-data-saver');
+    }
   }
 
   window.__stToggleDataSaver = function() {
