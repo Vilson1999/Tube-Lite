@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * and key app flows across both Lite and Standard variants.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class PlaybackAndAutoPauseTest {
 
   private lateinit var app: Application

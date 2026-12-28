@@ -127,12 +127,32 @@ jobs:
           chmod +x gradlew
           [ -f .env.example ] || printf '%s\n' '# Environment variables (no API keys required)' > .env.example
 
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-sdk36
+
       - name: Run Unit Tests & Release Lint
         run: |
-          ./gradlew :app:testDebugUnitTest :app:lintVitalRelease \
-            -PappVersionCode="${{ needs.prepare-version.outputs.app_version_code }}" \
-            -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
-            --build-cache --parallel
+          set -o pipefail
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+          run_verify() {
+            ./gradlew :app:testDebugUnitTest :app:lintVitalRelease \
+              -PappVersionCode="${{ needs.prepare-version.outputs.app_version_code }}" \
+              -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
+              --build-cache --parallel 2>&1 | tee "$LOG_FILE"
+          }
+          if ! run_verify; then
+            if grep -q "MavenArtifactFetcher" "$LOG_FILE"; then
+              echo "::warning::Transient Robolectric artifact download error detected; retrying once..."
+              sleep 5
+              run_verify
+            else
+              exit 1
+            fi
+          fi
 
   build-apks:
     needs: prepare-version
