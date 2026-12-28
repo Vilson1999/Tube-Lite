@@ -1,0 +1,362 @@
+name: Android Release Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Optional version override (leave empty to auto-increment using run number)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare-version:
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      app_version_code: ${{ steps.version.outputs.app_version_code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Compute App Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.release_version || '' }}
+        run: |
+          BASE_VER=$(grep -oP '(?:baseVersionName|versionName)\s*=\s*"\K[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts | head -n 1 || true)
+          if [ -z "$BASE_VER" ]; then
+            echo "ERROR: Could not extract base version from app/build.gradle.kts."
+            exit 1
+          fi
+          MAJOR_MINOR="$(echo "$BASE_VER" | cut -d. -f1-2)"
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="${INPUT_VERSION#v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${MAJOR_MINOR}.${GITHUB_RUN_NUMBER}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid release version format: '$VERSION'"
+            exit 1
+          fi
+          VERSION_CODE=$((3 + GITHUB_RUN_NUMBER))
+          echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "app_version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Detected base version: $BASE_VER -> Release version: $VERSION (versionCode: $VERSION_CODE)"
+
+  verify:
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Android SDK 37
+        id: sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            /usr/local/lib/android/sdk/build-tools/37.0.0
+            /usr/local/lib/android/sdk/platforms/android-37.0
+            /usr/local/lib/android/sdk/platforms/android-37
+            /usr/local/lib/android/sdk/licenses
+          key: android-sdk-37-v2
+
+      - name: Configure Android SDK 37 & accept licenses
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMGR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMGR" ]; then
+            echo "ERROR: sdkmanager not found under $SDK_DIR"
+            exit 1
+          fi
+          echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          if [ "${{ steps.sdk-cache.outputs.cache-hit }}" != "true" ] || \
+             [ ! -d "$SDK_DIR/build-tools/37.0.0" ] || \
+             [ ! -d "$SDK_DIR/platform-tools" ] || \
+             { [ ! -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -d "$SDK_DIR/platforms/android-37" ]; }; then
+            set +o pipefail
+            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMGR" "platform-tools" "build-tools;37.0.0"
+            if ! "$SDKMGR" "platforms;android-37.0"; then
+              echo "platforms;android-37.0 unavailable; trying platforms;android-37..."
+              "$SDKMGR" "platforms;android-37"
+            fi
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
+
+      - name: Prepare Gradle wrapper & secrets placeholder
+        run: |
+          chmod +x gradlew
+          [ -f .env.example ] || printf '%s\n' '# Environment variables (no API keys required)' > .env.example
+
+      - name: Run Unit Tests & Release Lint
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:lintVitalRelease \
+            -PappVersionCode="${{ needs.prepare-version.outputs.app_version_code }}" \
+            -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
+            --build-cache --parallel
+
+  build-apks:
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: cbase
+            name: SonTube-Lite
+          - variant: wbase
+            name: SonTube
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Android SDK 37
+        id: sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            /usr/local/lib/android/sdk/build-tools/37.0.0
+            /usr/local/lib/android/sdk/platforms/android-37.0
+            /usr/local/lib/android/sdk/platforms/android-37
+            /usr/local/lib/android/sdk/licenses
+          key: android-sdk-37-v2
+
+      - name: Configure Android SDK 37 & accept licenses
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMGR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMGR" ]; then
+            echo "ERROR: sdkmanager not found under $SDK_DIR"
+            exit 1
+          fi
+          echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          if [ "${{ steps.sdk-cache.outputs.cache-hit }}" != "true" ] || \
+             [ ! -d "$SDK_DIR/build-tools/37.0.0" ] || \
+             [ ! -d "$SDK_DIR/platform-tools" ] || \
+             { [ ! -d "$SDK_DIR/platforms/android-37.0" ] && [ ! -d "$SDK_DIR/platforms/android-37" ]; }; then
+            set +o pipefail
+            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMGR" "platform-tools" "build-tools;37.0.0"
+            if ! "$SDKMGR" "platforms;android-37.0"; then
+              echo "platforms;android-37.0 unavailable; trying platforms;android-37..."
+              "$SDKMGR" "platforms;android-37"
+            fi
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
+
+      - name: Prepare Gradle wrapper & secrets placeholder
+        run: |
+          chmod +x gradlew
+          [ -f .env.example ] || printf '%s\n' '# Environment variables (no API keys required)' > .env.example
+
+      - name: Decode & Validate Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          MISSING=""
+          [ -z "$KEYSTORE_BASE64" ] && MISSING="$MISSING KEYSTORE_BASE64"
+          [ -z "$KEY_ALIAS" ] && MISSING="$MISSING KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && MISSING="$MISSING KEY_PASSWORD"
+          [ -z "$KEY_STORE_PASSWORD" ] && MISSING="$MISSING KEY_STORE_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            echo "ERROR: Missing required GitHub secret(s):$MISSING"
+            echo "Add KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, and KEY_STORE_PASSWORD in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          CLEAN_B64="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | sed 's/^["'\'']//; s/["'\'']$//' | tr '_-' '/+')"
+          MOD=$(( ${#CLEAN_B64} % 4 ))
+          if [ "$MOD" -eq 2 ]; then CLEAN_B64="${CLEAN_B64}=="; fi
+          if [ "$MOD" -eq 3 ]; then CLEAN_B64="${CLEAN_B64}="; fi
+          printf '%s' "$CLEAN_B64" | base64 --decode > my-upload-key.jks
+          if [ ! -s my-upload-key.jks ]; then
+            echo "ERROR: Decoded my-upload-key.jks is empty. Check KEYSTORE_BASE64 encoding."
+            exit 1
+          fi
+
+          CLEAN_ALIAS="$(printf '%s' "$KEY_ALIAS" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if ! keytool -list -keystore my-upload-key.jks -storepass:env KEY_STORE_PASSWORD -alias "$CLEAN_ALIAS" > /dev/null 2>&1; then
+            echo "ERROR: Could not open keystore or find the configured KEY_ALIAS. Verify KEY_STORE_PASSWORD and KEY_ALIAS."
+            exit 1
+          fi
+
+          change_alias_safe() {
+            local src="$1"
+            local dst="$2"
+            if keytool -changealias -keystore my-upload-key.jks -storepass:env KEY_STORE_PASSWORD -keypass:env KEY_PASSWORD -alias "$src" -destalias "$dst" > /dev/null 2>&1; then
+              return 0
+            fi
+            keytool -changealias -keystore my-upload-key.jks -storepass:env KEY_STORE_PASSWORD -alias "$src" -destalias "$dst" > /dev/null
+          }
+
+          if [ "$CLEAN_ALIAS" != "upload" ]; then
+            LOWER_ALIAS="$(printf '%s' "$CLEAN_ALIAS" | tr '[:upper:]' '[:lower:]')"
+            if [ "$LOWER_ALIAS" = "upload" ]; then
+              change_alias_safe "$CLEAN_ALIAS" "__tmp_upload_alias__"
+              change_alias_safe "__tmp_upload_alias__" "upload"
+            else
+              change_alias_safe "$CLEAN_ALIAS" "upload"
+            fi
+          fi
+
+          if ! keytool -list -keystore my-upload-key.jks -storepass:env KEY_STORE_PASSWORD -alias upload > /dev/null 2>&1; then
+            echo "ERROR: Failed to verify normalized alias 'upload' in release keystore."
+            exit 1
+          fi
+
+      - name: Build Compressed Release APKs (${{ matrix.name }} — Arm, Arm64, Universal)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          shopt -s nullglob
+          VER="${{ needs.prepare-version.outputs.app_version }}"
+          VER_CODE="${{ needs.prepare-version.outputs.app_version_code }}"
+          VARIANT="${{ matrix.variant }}"
+          NAME="${{ matrix.name }}"
+          rm -rf release-apks app/build/outputs/apk/release && mkdir -p release-apks
+
+          echo "=== Building ${NAME} (${VARIANT}) v${VER} (${VER_CODE}) ==="
+          # lintVitalRelease already runs concurrently in the verify job
+          ./gradlew :app:assembleRelease \
+            -x lintVitalRelease \
+            -PsonTubeVariant="${VARIANT}" \
+            -PabiSplits=true \
+            -PgithubBuild=true \
+            -PappVersionCode="${VER_CODE}" \
+            -PappVersionName="${VER}" \
+            --build-cache --parallel
+
+          OUT_DIR="app/build/outputs/apk/release"
+          for apk in "$OUT_DIR"/*armeabi-v7a*.apk; do
+            cp "$apk" "release-apks/${NAME}-${VER}-Arm.apk"
+          done
+          for apk in "$OUT_DIR"/*arm64-v8a*.apk; do
+            cp "$apk" "release-apks/${NAME}-${VER}-Arm64.apk"
+          done
+          for apk in "$OUT_DIR"/*universal*.apk; do
+            cp "$apk" "release-apks/${NAME}-${VER}-universal.apk"
+          done
+
+          for target in Arm Arm64 universal; do
+            if [ ! -s "release-apks/${NAME}-${VER}-${target}.apk" ]; then
+              echo "ERROR: Missing expected APK release-apks/${NAME}-${VER}-${target}.apk"
+              ls -la "$OUT_DIR" || true
+              exit 1
+            fi
+          done
+          ls -lh release-apks
+
+      - name: Upload ${{ matrix.name }} APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: apks-${{ matrix.name }}
+          path: release-apks/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f my-upload-key.jks
+
+  publish-release:
+    needs: [prepare-version, verify, build-apks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built APKs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: apks-*
+          path: release-apks
+          merge-multiple: true
+
+      - name: Verify all 6 release APKs are present
+        run: |
+          COUNT=$(find release-apks -maxdepth 1 -name "*.apk" | wc -l)
+          if [ "$COUNT" -ne 6 ]; then
+            echo "ERROR: Expected exactly 6 release APKs (3 SonTube Lite + 3 SonTube), found $COUNT."
+            ls -la release-apks
+            exit 1
+          fi
+          ls -lh release-apks
+
+      - name: Upload Compressed Release APK Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: SonTube-Release-APKs-v${{ needs.prepare-version.outputs.app_version }}
+          path: release-apks/*.apk
+          if-no-files-found: error
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', needs.prepare-version.outputs.app_version) }}
+          target_commitish: ${{ github.sha }}
+          name: SonTube v${{ needs.prepare-version.outputs.app_version }} (SonTube & SonTube Lite)
+          files: release-apks/*.apk
+          make_latest: "true"
+          generate_release_notes: true

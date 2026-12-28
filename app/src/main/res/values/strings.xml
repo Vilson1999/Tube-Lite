@@ -1,0 +1,80 @@
+<resources>
+    <string name="app_name">Son Tube</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_bookmarks_short">Watch Later</string>
+    <string name="shortcut_bookmarks_long">Open Watch Later list</string>
+    <string name="shortcut_home_short">Home</string>
+    <string name="shortcut_home_long">Open YouTube Home</string>
+
+    <!-- Status / Empty / Offline -->
+    <string name="offline_title">No connection</string>
+    <string name="offline_message">Check your internet connection and tap Retry to reload YouTube.</string>
+    <string name="action_retry">Retry</string>
+    <string name="blocked_external_notice">Only YouTube pages can open inside Son Tube.</string>
+    <string name="cache_cleared_notice">Cache cleared</string>
+    <string name="cookies_cleared_notice">Site cookies cleared</string>
+    <string name="ad_stats_reset_notice">Ad counters reset</string>
+
+    <!-- Account Notices -->
+    <string name="account_signed_out_notice">Signed out of YouTube</string>
+    <string name="account_selected_notice">Opening YouTube sign-in for selected account</string>
+
+    <!-- WebView Health Notice -->
+    <string name="webview_outdated_notice">Your Android System WebView is outdated. Update it in Google Play for best YouTube playback &amp; security.</string>
+
+    <!-- Playing Media Notification -->
+    <string name="notif_channel_media_name">Media Playback</string>
+    <string name="notif_channel_media_desc">Shows currently playing media controls and hides when stopped</string>
+    <string name="cd_notif_thumbnail">Video thumbnail</string>
+    <string name="cd_notif_prev">Previous</string>
+    <string name="cd_notif_play_pause">Play or pause</string>
+    <string name="cd_notif_next">Next</string>
+
+    <!-- In-app classic 56dp audio mini player bar -->
+    <string name="setting_audio_mode">Music Mode</string>
+    <string name="cd_popup_play">Play audio</string>
+    <string name="cd_popup_pause">Pause audio</string>
+    <string name="cd_popup_close">Close mini player</string>
+    <string name="cd_mini_player_open">Open playing screen with video</string>
+    <string name="cd_mini_player_next">Next track</string>
+    <string name="mini_player_untitled">Now playing</string>
+
+    <!-- Local Watch Later / Bookmarks & Data Saver -->
+    <string name="bookmarks_title">Watch Later</string>
+    <string name="bookmarks_count">%1$d saved</string>
+    <string name="bookmarks_clear_all">Clear all</string>
+    <string name="bookmarks_empty_title">Nothing saved yet</string>
+    <string name="bookmarks_empty_desc">Tap Save below any video to add it to your local Watch Later list.</string>
+    <string name="cd_close_bookmarks">Close Watch Later</string>
+    <string name="cd_play_bookmark">Play saved video</string>
+    <string name="cd_remove_bookmark">Remove saved video</string>
+    <string name="bookmark_saved_notice">Saved to Watch Later</string>
+    <string name="bookmark_removed_notice">Removed from Watch Later</string>
+    <string name="bookmarks_cleared_notice">Watch Later cleared</string>
+    <string name="data_saver_on_notice">Data Saver on — 360p max &amp; lighter thumbnails</string>
+    <string name="data_saver_off_notice">Data Saver off</string>
+    <string name="pip_action_play">Play</string>
+    <string name="pip_action_pause">Pause</string>
+    <string name="pip_action_prev">Previous</string>
+    <string name="pip_action_next">Next</string>
+
+    <!-- Normal SonTube Library / History / Player Preferences -->
+    <string name="tab_watch_later">Saved</string>
+    <string name="tab_watch_history">History</string>
+    <string name="tab_player_prefs">Player</string>
+    <string name="history_title">Watch History</string>
+    <string name="history_count">%1$d watched</string>
+    <string name="history_empty_title">No watch history yet</string>
+    <string name="history_empty_desc">Videos you watch appear here so you can resume right where you left off.</string>
+    <string name="history_cleared_notice">Watch history cleared</string>
+    <string name="cd_remove_history">Remove from history</string>
+    <string name="prefs_title">Player Preferences</string>
+    <string name="prefs_subtitle">Saved automatically for this device</string>
+    <string name="setting_auto_enter_pip">Auto-enter PiP on Home</string>
+    <string name="setting_auto_enter_pip_desc">Switch playing videos to Picture-in-Picture when leaving the app (otherwise keep background audio)</string>
+    <string name="setting_default_quality">Default Video Quality</string>
+    <string name="setting_default_quality_desc">Preferred playback resolution when Music Mode and Data Saver are off</string>
+    <string name="gesture_brightness">Brightness %1$d%%</string>
+    <string name="gesture_volume">Volume %1$d%%</string>
+</resources>

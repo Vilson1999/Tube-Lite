@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notification_title_color">#FFFFFFFF</color>
+    <color name="notification_control_tint">#FFFFFFFF</color>
+    <color name="notification_thumb_bg">#FF23252D</color>
+</resources>

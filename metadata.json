@@ -1,0 +1,6 @@
+{
+  "name": "Son Tube",
+  "description": "Fullscreen YouTube web viewer by Vilson Sonkar with YouTube-only ad blocking, continuous Picture-in-Picture playback, dark/light system bar matching, and organized settings folders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
