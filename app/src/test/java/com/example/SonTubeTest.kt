@@ -6,7 +6,6 @@ import android.widget.ImageView
 import androidx.test.core.app.ApplicationProvider
 import com.example.adblock.YouTubeAdBlocker
 import com.example.data.AppSettings
-import com.example.data.SettingsFolder
 import com.example.viewmodel.TubeFlowViewModel
 import com.example.webview.TubeFlowJsBridge
 import com.example.webview.WatchModeScripts
@@ -33,15 +32,6 @@ class SonTubeTest {
     assertTrue("YouTube ad blocker must be ON by default", defaults.adBlockEnabled)
     assertTrue("Save on exit must be ON by default", defaults.saveOnExit)
     assertTrue("Auto clean cache must be ON by default", defaults.autoCleanCache)
-    assertTrue("Account folder must exist", SettingsFolder.entries.contains(SettingsFolder.ACCOUNT))
-    assertTrue(
-      "Playback & PiP folder must be expanded by default for discoverability",
-      defaults.expandedFolders.contains(SettingsFolder.PLAYBACK.name),
-    )
-    assertTrue(
-      "Ad blocker folder must be expanded by default",
-      defaults.expandedFolders.contains(SettingsFolder.ADBLOCK.name),
-    )
   }
 
   @Test
@@ -115,12 +105,12 @@ class SonTubeTest {
     assertFalse(YouTubeUrlGuard.isAllowedUrl("https://evil.example.com", strictLock = true))
     assertFalse(YouTubeUrlGuard.isAllowedUrl("http://m.youtube.com", strictLock = true))
 
-    val signIn = YouTubeUrlGuard.buildYouTubeSignInUrl("user@gmail.com", desktopMode = false)
+    val signIn = YouTubeUrlGuard.buildYouTubeSignInUrl("user@gmail.com")
     assertTrue(signIn.startsWith("https://accounts.google.com/AccountChooser?"))
     assertTrue(signIn.contains("user%40gmail.com"))
     assertTrue(signIn.contains("m.youtube.com"))
 
-    val deepLink = YouTubeUrlGuard.resolveYouTubeDeepLink("vnd.youtube://dQw4w9WgXcQ", desktopMode = false)
+    val deepLink = YouTubeUrlGuard.resolveYouTubeDeepLink("vnd.youtube://dQw4w9WgXcQ")
     assertEquals("https://m.youtube.com/watch?v=dQw4w9WgXcQ", deepLink)
   }
 
@@ -241,11 +231,11 @@ class SonTubeTest {
     assertFalse(vm.uiState.value.isVideoPlaying)
     assertEquals("https://m.youtube.com/results?search_query=music", vm.uiState.value.currentUrl)
 
-    val enableJs = WatchModeScripts.buildPopupModeScript(true)
-    val disableJs = WatchModeScripts.buildPopupModeScript(false)
+    val enableJs = WatchModeScripts.buildMiniBarAudioScript(true)
+    val disableJs = WatchModeScripts.buildMiniBarAudioScript(false)
     val pauseJs = WatchModeScripts.buildPauseScript()
-    assertTrue(enableJs.contains("st-popup-mode") && enableJs.contains("st-popup-css"))
-    assertTrue(disableJs.contains("classList.remove('st-popup-mode')"))
+    assertTrue(enableJs.contains("__stMiniAudio=true") && enableJs.contains("__stInPopup=true"))
+    assertTrue(disableJs.contains("__stMiniAudio=false") && disableJs.contains("__stInPopup=false"))
     assertTrue(pauseJs.contains("vs[i].pause()"))
   }
 
@@ -298,16 +288,15 @@ class SonTubeTest {
   }
 
   @Test
-  fun `popup scripts respect user pause and never trigger fullscreen resume loop`() {
-    val enterPopup = WatchModeScripts.buildPopupModeScript(true)
+  fun `mini bar scripts respect user pause and never trigger fullscreen resume loop`() {
+    val enterMini = WatchModeScripts.buildMiniBarAudioScript(true)
     val pauseJs = WatchModeScripts.buildPauseScript()
     val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = false)
     val browseMuteOn = WatchModeScripts.buildBrowseMuteScript(true)
     val browseMuteOff = WatchModeScripts.buildBrowseMuteScript(false)
-    assertFalse("Popup entry must not trigger fullscreen resume loop", enterPopup.contains("__stKeepPlayingOnFs"))
-    assertTrue("Popup entry clears pending resume guards", enterPopup.contains("__stClearResumeGuard"))
-    assertTrue("Popup hides native grey poster play button", enterPopup.contains("::-webkit-media-controls-overlay-play-button"))
-    assertTrue("Popup guards active playback across shrink resize", enterPopup.contains("__stPopupTimers"))
+    assertFalse("Mini bar entry must not trigger fullscreen resume loop", enterMini.contains("__stKeepPlayingOnFs"))
+    assertTrue("Mini bar entry clears pending resume guards", enterMini.contains("__stClearResumeGuard"))
+    assertTrue("Mini bar guards active playback across switch", enterMini.contains("__stPopupTimers"))
     assertTrue("Pause script marks user pause", pauseJs.contains("__stUserPaused=true"))
     assertTrue("Pause script clears popup resume timers", pauseJs.contains("__stClearPopupTimers"))
     assertTrue("Resume guard skips popup mode and user pauses", watchJs.contains("window.__stInPopup || window.__stUserPaused"))
@@ -352,13 +341,13 @@ class SonTubeTest {
       "Core script must not include legacy pip config key",
       coreJs.contains("\"pip\":"),
     )
-    assertTrue(
-      "Core script must guard native PiP transitions against premature pause",
+    assertFalse(
+      "Core script must not include removed __stInPip flag",
       coreJs.contains("__stInPip"),
     )
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, enablePip = false)
-    assertFalse("Lite watch script must not show PiP pill", watchJs.contains("st-pill-pip") || watchJs.contains("onEnterPipRequested"))
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true)
+    assertFalse("Watch script must not show PiP pill", watchJs.contains("st-pill-pip") || watchJs.contains("onEnterPipRequested"))
     assertFalse("Watch script should not show B play pill", watchJs.contains("st-pill-bplay") || watchJs.contains("'B play'"))
     assertTrue("Music mode should reset tiny quality lock per video ID", watchJs.contains("lastQualityVid"))
     assertTrue("Music mode should pause overlay sync timer during popup mode", watchJs.contains("window.__stInPopup"))
@@ -576,7 +565,7 @@ class SonTubeTest {
 
   @Test
   fun `home url detection matches only youtube home and app defaults to home on launch`() {
-    assertFalse("App must default to opening YouTube Home instead of resuming last page", AppSettings().resumeLastPage)
+    assertEquals(AppSettings.DEFAULT_YOUTUBE_URL, AppSettings().lastUrl)
     assertTrue(YouTubeUrlGuard.isYouTubeHomeUrl("https://m.youtube.com"))
     assertTrue(YouTubeUrlGuard.isYouTubeHomeUrl("https://m.youtube.com/"))
     assertTrue(YouTubeUrlGuard.isYouTubeHomeUrl("https://www.youtube.com/"))
@@ -598,7 +587,7 @@ class SonTubeTest {
     assertTrue("Must preserve red YouTube badge and white inner play triangle", coreJs.contains("isRedLogoFill") && coreJs.contains("hasRedBadge && isWhiteFill") && coreJs.contains("isInsideBox"))
     assertTrue("Must preserve stroke-only topbar outline icons without filling them solid", coreJs.contains("data-st-tb-stroke"))
     assertTrue("Must hide YouTube topbar strictly on playing screen and shift player to top", coreJs.contains("data-st-hide-watch-topbar") && coreJs.contains("function isWatchTopbarHiddenPath()") && coreJs.contains("if (isWatchTopbarHiddenPath()) return '#000000';"))
-    assertTrue("Must re-check topbar color after SPA navigation hydration", coreJs.contains("setTimeout(reportTheme, 180)"))
+    assertTrue("Must re-check topbar color after SPA navigation hydration", coreJs.contains("setTimeout(reportTheme,180)"))
     assertFalse("Must never use innerHTML", coreJs.contains(".innerHTML"))
 
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -641,6 +630,78 @@ class SonTubeTest {
     assertTrue(vm.isShortsUrl("https://m.youtube.com/shorts"))
     assertTrue(vm.isShortsUrl("https://m.youtube.com/shorts?feature=share"))
     assertFalse(vm.isShortsUrl("https://m.youtube.com/watch?v=abc123"))
+
+    // SonTube Lite must show Back, Search, and 3-dot menu at the top of Shorts without duplicating visible native controls
+    assertTrue("Lite Shorts must enable data-st-shorts-controls", coreLite.contains("data-st-shorts-controls"))
+    assertTrue("Lite Shorts must provide Back, Search, and More controls", coreLite.contains("st-shorts-back") && coreLite.contains("st-shorts-search") && coreLite.contains("st-shorts-more"))
+    assertTrue("Must check for existing visible native top controls to avoid duplicates", coreLite.contains("function hasVisibleTopControl"))
+    assertTrue("Must protect Shorts overlay controls from watch topbar hider", coreLite.contains("ytm-reel-player-header-renderer") && coreLite.contains("#st-shorts-lite-topbar"))
+    assertFalse("syncWatchTopbarVisibility must not run hideWatchTopOverlayBar on Shorts", coreLite.contains("if (hideWatch || hideShorts) {\n        hideWatchTopOverlayBar();"))
+  }
+
+  @Test
+  fun `external and shared youtube links resolve safely and survive cold launch`() {
+    val manifestFile =
+      listOf(
+        java.io.File("src/main/AndroidManifest.xml"),
+        java.io.File("app/src/main/AndroidManifest.xml"),
+      ).first { it.isFile }
+    val manifest = manifestFile.readText()
+    assertTrue("Manifest must accept http YouTube links", manifest.contains("android:scheme=\"http\""))
+    assertTrue("Manifest must accept vnd.youtube links", manifest.contains("android:scheme=\"vnd.youtube\""))
+    assertTrue("Manifest must accept ACTION_SEND text/plain shares", manifest.contains("android.intent.action.SEND") && manifest.contains("text/plain"))
+
+    val mainFile =
+      listOf(
+        java.io.File("src/main/java/com/example/MainActivity.kt"),
+        java.io.File("app/src/main/java/com/example/MainActivity.kt"),
+      ).first { it.isFile }
+    assertTrue("MainActivity must handle Intent.ACTION_SEND", mainFile.readText().contains("Intent.ACTION_SEND"))
+
+    assertEquals(
+      "https://m.youtube.com/watch?v=abc123&t=45",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("https://youtu.be/abc123?t=45"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=xyz789&si=123",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("Watch this video! https://youtu.be/xyz789?si=123!"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=abc123",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("http://youtube.com/watch?v=abc123"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=abc123",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("http://youtu.be/abc123"),
+    )
+    assertEquals(
+      "https://m.youtube.com/shorts/shortId1?feature=share",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("https://www.youtube.com/shorts/shortId1?feature=share"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=embId1&start=10",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("https://www.youtube.com/embed/embId1?start=10"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("vnd.youtube://dQw4w9WgXcQ"),
+    )
+    assertEquals(
+      "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("vnd.youtube://watch?v=dQw4w9WgXcQ"),
+    )
+    assertEquals(
+      null,
+      com.example.webview.YouTubeUrlGuard.extractYouTubeUrlFromText("Read https://evil.example.com/foo"),
+    )
+
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = TubeFlowViewModel(app)
+    vm.onExternalIntentUrl("Check this https://youtu.be/coldVid99")
+    assertEquals("https://m.youtube.com/watch?v=coldVid99", vm.uiState.value.currentUrl)
+    assertEquals("https://m.youtube.com/watch?v=coldVid99", vm.uiState.value.pendingExternalUrl)
+    vm.consumePendingExternalUrl("https://m.youtube.com/watch?v=coldVid99")
+    assertEquals(null, vm.uiState.value.pendingExternalUrl)
   }
 
   @Test
@@ -694,8 +755,8 @@ class SonTubeTest {
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(dataSaverMode = true), effectiveDarkTheme = true)
     assertFalse("Topbar must not show Data Saver icon", coreJs.contains("st-topbar-datasaver"))
     assertTrue("Core script must define topbar Bookmarks and Settings buttons", coreJs.contains("st-topbar-bookmarks") && coreJs.contains("st-topbar-settings"))
-    assertTrue("Core script must insert Bookmarks before Search anchor", coreJs.contains("insertBefore(wrap, searchAnchor)"))
-    assertTrue("Core script must insert Settings after Search anchor", coreJs.contains("insertBefore(setBtn, searchAnchor.nextSibling)"))
+    assertTrue("Core script must insert Bookmarks before Search anchor", coreJs.contains("insertBefore(wrap,searchAnchor)"))
+    assertTrue("Core script must insert Settings after Search anchor", coreJs.contains("insertBefore(setBtn,searchAnchor.nextSibling)"))
     assertTrue("Core script must hide Bookmarks and Settings while searching or typing", coreJs.contains("html.st-searching #st-topbar-actions,html.st-searching #st-topbar-bookmarks,html.st-searching #st-topbar-settings") && coreJs.contains("function isSearchingOrTyping()") && coreJs.contains("function syncSearchingState()"))
     assertTrue("Core script must call TubeFlowBridge.onOpenSettings", coreJs.contains("window.TubeFlowBridge.onOpenSettings"))
     assertTrue("Core script must hide feed preview videos under data saver", coreJs.contains("data-st-data-saver"))
@@ -855,75 +916,23 @@ class SonTubeTest {
   }
 
   @Test
-  fun `pip pill and android pip are enabled only in normal sontube without auto-enter`() {
-    val liteWatchJs =
-      WatchModeScripts.buildWatchPillsScript(
-        initialAudioMode = false,
-        initialBPlay = true,
-        enablePip = false,
-      )
-    assertFalse("Lite must not contain st-pill-pip", liteWatchJs.contains("st-pill-pip"))
-    assertFalse("Lite must not call onEnterPipRequested", liteWatchJs.contains("onEnterPipRequested"))
-    assertFalse("Lite must not include PATH_PIP", liteWatchJs.contains("PATH_PIP"))
-
-    val fullWatchJs =
-      WatchModeScripts.buildWatchPillsScript(
-        initialAudioMode = false,
-        initialBPlay = true,
-        enablePip = true,
-      )
-    assertTrue("Normal SonTube must contain st-pill-pip", fullWatchJs.contains("st-pill-pip"))
-    assertTrue("Normal SonTube must call onEnterPipRequested", fullWatchJs.contains("onEnterPipRequested"))
-    assertFalse("Watch script must never use innerHTML", fullWatchJs.contains(".innerHTML"))
-
-    val audioIdx = fullWatchJs.indexOf("wrap.appendChild(audioBtn);")
-    val pipIdx = fullWatchJs.indexOf("wrap.appendChild(pipBtn);")
-    val bmIdx = fullWatchJs.indexOf("wrap.appendChild(bmBtn);")
-    assertTrue(
-      "PiP pill must appear immediately after Music Mode pill and before Save pill",
-      audioIdx in 0 until pipIdx && pipIdx < bmIdx,
-    )
-
-    val defaultWatchJs =
+  fun `pip pill and android pip are completely removed on both variants`() {
+    val watchJs =
       WatchModeScripts.buildWatchPillsScript(
         initialAudioMode = false,
         initialBPlay = true,
       )
-    assertFalse("Default watch script must omit st-pill-pip", defaultWatchJs.contains("st-pill-pip"))
-    assertFalse("Default watch script must omit onEnterPipRequested", defaultWatchJs.contains("onEnterPipRequested"))
-    assertFalse("Default watch script must omit PATH_PIP", defaultWatchJs.contains("PATH_PIP"))
-    assertFalse("Auto-enter PiP must default to false", AppSettings().autoEnterPip)
+    assertFalse("Watch script must not contain st-pill-pip", watchJs.contains("st-pill-pip"))
+    assertFalse("Watch script must not call onEnterPipRequested", watchJs.contains("onEnterPipRequested"))
+    assertFalse("Watch script must not include PATH_PIP", watchJs.contains("PATH_PIP"))
+    assertFalse("Watch script must never use innerHTML", watchJs.contains(".innerHTML"))
 
-    val coreDefault = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true)
-    val coreLite = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true, enablePip = false)
-    val coreFull = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true, enablePip = true)
-    assertFalse("Default Core script must omit PiP pill", coreDefault.contains("st-pill-pip"))
-    assertFalse("Core Lite script must omit PiP pill", coreLite.contains("st-pill-pip"))
-    assertTrue("Core Normal SonTube script must include PiP pill when explicitly enabled", coreFull.contains("st-pill-pip"))
+    val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true)
+    assertFalse("Core script must omit PiP pill", coreJs.contains("st-pill-pip"))
+    assertFalse("Core script must omit __stInPip", coreJs.contains("__stInPip"))
 
-    var pipRequested = false
-    val bridge =
-      TubeFlowJsBridge(
-        onThemeDetected = { _, _ -> },
-        onAdBlockedCount = {},
-        onPlaybackChanged = { _, _, _ -> },
-        onAudioModeToggled = {},
-        onBPlayToggled = {},
-        onMediaInfo = { _, _, _ -> },
-        onEnterPip = { pipRequested = true },
-      )
-    bridge.onEnterPipRequested()
-    assertTrue("Bridge must forward onEnterPipRequested()", pipRequested)
-
-    val defaultRatio = com.example.MainActivity.computePipAspectRatio(1, 1)
-    assertEquals(16, defaultRatio.numerator)
-    assertEquals(9, defaultRatio.denominator)
-    val wideRatio = com.example.MainActivity.computePipAspectRatio(5000, 1000)
-    assertEquals(2.39f, wideRatio.toFloat(), 0.01f)
-    val tallRatio = com.example.MainActivity.computePipAspectRatio(1000, 5000)
-    assertEquals(0.4184f, tallRatio.toFloat(), 0.01f)
-    val normalRatio = com.example.MainActivity.computePipAspectRatio(1920, 1080)
-    assertEquals(16f / 9f, normalRatio.toFloat(), 0.01f)
+    val bridgeMethods = TubeFlowJsBridge::class.java.declaredMethods.map { it.name }
+    assertFalse("Bridge must not expose onEnterPipRequested", bridgeMethods.contains("onEnterPipRequested"))
   }
 
   @Test
@@ -936,7 +945,7 @@ class SonTubeTest {
     assertEquals("Changing video with blank thumb must clear stale thumbnail", "", vm.uiState.value.mediaThumbUrl)
     assertEquals("Track B", vm.uiState.value.mediaTitle)
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Watch script must handle explicit play action", watchJs.contains("if (action === 'play')"))
     assertTrue("Watch script must handle explicit pause action", watchJs.contains("if (action === 'pause')"))
 
@@ -977,7 +986,7 @@ class SonTubeTest {
     assertTrue("Core script must protect player containers from being hidden", coreJs.contains("function isProtectedWatchPlayerEl("))
     assertFalse("Core script must never use innerHTML", coreJs.contains(".innerHTML"))
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Watch script must define circular red player ring loader", watchJs.contains("#st-player-loader") && watchJs.contains("border-top-color:#FF0033") && watchJs.contains("@keyframes st-player-spin"))
     assertTrue("Watch script must hide native YouTube player spinner", watchJs.contains("#movie_player .ytp-spinner"))
     assertTrue("Watch script must sync player loader on video buffering events", watchJs.contains("function syncPlayerLoader(") && watchJs.contains("function ensureLoaderHooks("))
@@ -996,7 +1005,7 @@ class SonTubeTest {
 
   @Test
   fun `background playback handles call focus pause and resume and keeps data saver back warm`() {
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Watch script must support pause_focus action for calls", watchJs.contains("if (action === 'pause_focus')"))
     assertTrue("Watch script must support resume_focus action after calls", watchJs.contains("if (action === 'resume_focus')"))
     assertTrue("Watch script must guard unexpected background pauses", watchJs.contains("bgGuardTimers") && watchJs.contains("__stFocusPaused"))
@@ -1082,7 +1091,7 @@ class SonTubeTest {
 
   @Test
   fun `watch page unsticks floating chip and owner rows and shorts row preserves last card corner`() {
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true)
     assertTrue("Watch script must unstick filter chip bars and owner metadata rows", watchJs.contains("ytm-chip-cloud-renderer") && watchJs.contains("ytm-slim-owner-renderer") && watchJs.contains("position:relative !important;top:auto !important"))
     assertTrue("Watch script must include dynamic unstickWatchFloatingRows helper", watchJs.contains("function unstickWatchFloatingRows()") && watchJs.contains("data-st-watch-unstick"))
     assertTrue("Watch script must clear unstick marks when leaving watch pages", watchJs.contains("function clearWatchUnstickMarks()"))
@@ -1118,7 +1127,7 @@ class SonTubeTest {
     assertTrue("BigScreen JS must pause MutationObserver scans while scrolling on Lite", gridJs.contains("isLiteScrolling"))
     assertFalse("BigScreen JS must never use innerHTML", gridJs.contains(".innerHTML"))
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true)
     assertTrue("Watch JS must cap elementsFromPoint probes on Lite", watchJs.contains("__stUnstickProbes"))
     assertTrue("Watch JS must debounce scroll unstick longer on Lite", watchJs.contains("scrollWait"))
     assertFalse("Watch JS must never use innerHTML", watchJs.contains(".innerHTML"))
@@ -1221,7 +1230,7 @@ class SonTubeTest {
     assertTrue("Lite config must default to 360p (medium) quality", liteQ.contains("\"quality\":\"medium\""))
 
     // 5. Watch script includes quality pref & seek_rel for fullscreen gestures (no innerHTML)
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Watch JS must support seek_rel for fullscreen swipe/double-tap", watchJs.contains("seek_rel:"))
     assertTrue("Watch JS must honor normal SonTube quality preference", watchJs.contains("pref:"))
     assertFalse("Watch JS must never use innerHTML", watchJs.contains(".innerHTML"))
@@ -1232,11 +1241,9 @@ class SonTubeTest {
       return f!!.readText()
     }
 
-    // 6. PiP upgrades: Prev/Next/seamless resize/auto-enter (and NO seek action on PiP)
+    // 6. PiP fully removed; low-memory trim still active
     val mainSrc = readSource("src/main/java/com/example/MainActivity.kt")
-    assertTrue("PiP must include Prev and Next actions", mainSrc.contains("PIP_REQUEST_CODE_PREV") && mainSrc.contains("PIP_REQUEST_CODE_NEXT"))
-    assertTrue("PiP must enable seamless resize on Android 12+", mainSrc.contains("setSeamlessResizeEnabled(true)"))
-    assertTrue("PiP must wire optional auto-enter", mainSrc.contains("setAutoEnterEnabled(autoEnterEnabled)"))
+    assertFalse("MainActivity must not contain PiP actions", mainSrc.contains("PIP_REQUEST_CODE_PREV") || mainSrc.contains("buildPipParams"))
     assertTrue("Low memory must trigger preload trim signal on normal SonTube", mainSrc.contains("trimPreloadSignal += 1"))
 
     // 7. Fullscreen gestures must be active unconditionally in TubeFlowScreen (both SonTube and Lite)
@@ -1331,7 +1338,7 @@ class SonTubeTest {
     assertFalse("BigScreen JS must never leave Shorts cards at z-index:auto", gridJs.contains("z-index:auto !important;"))
     assertFalse("BigScreen JS must never use innerHTML", gridJs.contains(".innerHTML"))
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true)
     assertTrue(
       "Watch JS must layer outer player container above scrolling feed outside popup and fullscreen modes",
       watchJs.contains("html[data-st-hide-watch-topbar=\"1\"]:not(.st-popup-mode):not([data-st-in-fs=\"1\"]) #player-container-id") &&
@@ -1382,7 +1389,7 @@ class SonTubeTest {
     assertTrue("Core JS must protect player control containers from topbar hiding", coreJs.contains("#player-control-container") && coreJs.contains("ytm-custom-control"))
     assertFalse("Core JS must never use innerHTML", coreJs.contains(".innerHTML"))
 
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true)
     assertTrue("Loader ring animation must only run while loading", watchJs.contains("#st-player-loader.st-loading .st-player-ring{animation:"))
     assertTrue("Avatar clearance must be cached per video/viewport", watchJs.contains("lastAvatarClearanceKey"))
     assertFalse("Watch JS must never use innerHTML", watchJs.contains(".innerHTML"))
@@ -1449,23 +1456,17 @@ class SonTubeTest {
   }
 
   @Test
-  fun `defaults to 360p, guards PiP playback, cleans player controls, upgrades adblock, and caches 2 pages`() {
+  fun `defaults to 360p, removes PiP, cleans player controls, upgrades adblock, and caches 2 pages`() {
     // 1. Default quality is 360p (medium)
     assertEquals(com.example.data.VideoQualityPref.SD360, AppSettings().defaultVideoQuality)
     assertEquals(com.example.data.VideoQualityPref.SD360, com.example.data.VideoQualityPref.fromName("unknown"))
 
-    // 2. PiP pause guard & auto-enter wake flags
-    val pipScript = WatchModeScripts.buildPopupModeScript(enabled = true, wasPlayingHint = true)
-    assertTrue("PiP script must set window.__stInPip", pipScript.contains("window.__stInPip=true"))
-    assertTrue("PiP script must guard visibilitychange", pipScript.contains("visibilitychange"))
-    val pipExitScript = WatchModeScripts.buildPopupModeScript(enabled = false)
-    assertTrue("PiP exit must clear window.__stInPip", pipExitScript.contains("window.__stInPip=false"))
-
+    // 2. PiP is completely removed from SonTubeWebView
     val wvFile = listOf(java.io.File("src/main/java/com/example/webview/SonTubeWebView.kt"), java.io.File("app/src/main/java/com/example/webview/SonTubeWebView.kt")).first { it.isFile }
-    assertTrue("SonTubeWebView must keep alive when autoEnterPipArmed", wvFile.readText().contains("autoEnterPipArmed"))
+    assertFalse("SonTubeWebView must not contain PiP flags", wvFile.readText().contains("autoEnterPipArmed") || wvFile.readText().contains("isInPipMode"))
 
     // 3. Music Mode controls remove square backdrop with shadows; video player controls keep defaults
-    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, enablePip = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Music mode controls must remove square translucent background", watchJs.contains(".st-ov-center") && watchJs.contains("background:transparent;border:none;box-shadow:none;"))
     assertFalse("Music mode controls must not keep translucent box background", watchJs.contains("rgba(10,12,18,0.42)"))
     assertTrue("Music mode control icons must have drop shadow", watchJs.contains(".st-ctrl-btn svg") && watchJs.contains("drop-shadow("))
@@ -1534,13 +1535,11 @@ class SonTubeTest {
         settings = AppSettings(dataSaverMode = true),
         effectiveDarkTheme = true,
         includeLiteCss = true,
-        enablePip = false,
       ),
       "core_standard" to YouTubeAdBlocker.buildCoreInjectionScript(
         settings = AppSettings(dataSaverMode = false, gridColumns = 2),
         effectiveDarkTheme = false,
         includeLiteCss = false,
-        enablePip = true,
       ),
       "update_cfg_lite" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = true), true, isLite = true),
       "update_cfg_standard" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = false), false, isLite = false),
@@ -1548,15 +1547,13 @@ class SonTubeTest {
       "mini_audio_off" to WatchModeScripts.buildMiniBarAudioScript(false),
       "browse_mute_on" to WatchModeScripts.buildBrowseMuteScript(true),
       "browse_mute_off" to WatchModeScripts.buildBrowseMuteScript(false),
-      "popup_on" to WatchModeScripts.buildPopupModeScript(true, wasPlayingHint = true),
-      "popup_off" to WatchModeScripts.buildPopupModeScript(false),
       "pause" to WatchModeScripts.buildPauseScript(),
       "bg_true" to WatchModeScripts.buildBackgroundTransition(true),
       "bg_false" to WatchModeScripts.buildBackgroundTransition(false),
       "media_action" to WatchModeScripts.buildMediaActionScript("play"),
       "bookmark_ids" to WatchModeScripts.buildBookmarkIdsPatch(listOf("abc123", "xyz789")),
-      "watch_pills_pip" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, initialDataSaver = false, enablePip = true),
-      "watch_pills_lite" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true, enablePip = false),
+      "watch_pills_standard" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, initialDataSaver = false),
+      "watch_pills_lite" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true),
       "grid_1" to com.example.webview.BigScreenModeScripts.buildGridScript(1),
       "grid_2" to com.example.webview.BigScreenModeScripts.buildGridScript(2),
       "grid_3" to com.example.webview.BigScreenModeScripts.buildGridScript(3),
@@ -1574,5 +1571,93 @@ class SonTubeTest {
     } finally {
       tmpDir.deleteRecursively()
     }
+  }
+
+  private fun readProjectSrc(relPath: String): String =
+    listOf(java.io.File(relPath), java.io.File("app/$relPath")).first { it.isFile }.readText()
+
+  @Test
+  fun `desktop mode and unused legacy keys are removed cleanly`() {
+    val modalSrc = readProjectSrc("src/main/java/com/example/ui/components/AppSettingsModal.kt")
+    assertFalse("Desktop mode toggle must be removed", modalSrc.contains("setting_desktop_mode"))
+    val repoSrc = readProjectSrc("src/main/java/com/example/data/SettingsRepository.kt")
+    assertFalse("Legacy grid key must be removed", repoSrc.contains("LEGACY_GRID_COLUMNS"))
+    assertFalse("Desktop mode key must be removed", repoSrc.contains("DESKTOP_MODE"))
+    assertFalse("Expanded folders key must be removed", repoSrc.contains("EXPANDED_FOLDERS"))
+    assertFalse("Resume last page key must be removed", repoSrc.contains("RESUME_LAST_PAGE"))
+    val liteJs = com.example.webview.JsScriptLoader.load("youtube_lite.js")
+    assertFalse("Lite JS must drop desktop ytd- selectors", liteJs.contains("ytd-"))
+  }
+
+  @Test
+  fun `js minifier trims comments and whitespace while preserving tokens urls and regex`() {
+    val sample = """
+      // line comment
+      /* block comment */
+      window.__tfCfg = /*__TF_CFG__*/;
+      var url = 'https://m.youtube.com/watch?v=abc';
+      var re = /(^|\.)youtube\.com$/i;
+      function test() {
+        return re.test(url);
+      }
+    """.trimIndent()
+    val minified = com.example.webview.JsScriptLoader.minifyJs(sample)
+    assertTrue("Must reduce size", minified.length < sample.length)
+    assertFalse("Must strip line comment", minified.contains("line comment"))
+    assertFalse("Must strip block comment", minified.contains("block comment"))
+    assertTrue("Must preserve placeholder token", minified.contains("/*__TF_CFG__*/"))
+    assertTrue("Must preserve https URL", minified.contains("'https://m.youtube.com/watch?v=abc'"))
+    assertTrue("Must preserve regex literal", minified.contains("""/(^|\.)youtube\.com$/i"""))
+  }
+
+  @Test
+  fun `playback error recovery and offline auto retry work reliably`() {
+    var capturedCode = -1
+    val bridge =
+      TubeFlowJsBridge(
+        onThemeDetected = { _, _ -> },
+        onAdBlockedCount = {},
+        onPlaybackChanged = { _, _, _ -> },
+        onAudioModeToggled = {},
+        onBPlayToggled = {},
+        onMediaInfo = { _, _, _ -> },
+        onPlaybackErrorReported = { capturedCode = it },
+      )
+    bridge.onPlaybackError(3)
+    assertEquals(3, capturedCode)
+    bridge.onPlaybackError(99)
+    assertEquals(1, capturedCode)
+
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = TubeFlowViewModel(app)
+    // Ignored on home page
+    vm.onPageUrlChanged("https://m.youtube.com/", canGoBack = false)
+    vm.onPlaybackError(2)
+    assertEquals(null, vm.uiState.value.playbackErrorCode)
+
+    // Reported on watch page and cleared by playing / dismiss / retry
+    vm.onPageUrlChanged("https://m.youtube.com/watch?v=errVid1", canGoBack = true)
+    vm.onPlaybackChanged(true, 16, 9)
+    vm.onPlaybackError(0)
+    assertEquals(0, vm.uiState.value.playbackErrorCode)
+    assertFalse(vm.uiState.value.isVideoPlaying)
+    vm.dismissPlaybackError()
+    assertEquals(null, vm.uiState.value.playbackErrorCode)
+    vm.onPlaybackError(4)
+    vm.retryPlayback()
+    assertEquals(null, vm.uiState.value.playbackErrorCode)
+
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = false)
+    assertTrue("Watch JS must expose __stRetryPlayback", watchJs.contains("window.__stRetryPlayback"))
+    assertTrue("Watch JS must report errors to bridge", watchJs.contains("onPlaybackError"))
+    assertTrue("Watch JS must detect stalled playback after 12s", watchJs.contains("12000"))
+
+    val offlineSrc = readProjectSrc("src/main/java/com/example/ui/components/OfflineOverlay.kt")
+    assertTrue("OfflineOverlay must handle onAvailable", offlineSrc.contains("override fun onAvailable"))
+    assertTrue("OfflineOverlay must inspect activeNetwork", offlineSrc.contains("cm.activeNetwork"))
+    assertTrue("OfflineOverlay must debounce auto-retry", offlineSrc.contains("1500L"))
+
+    val screenSrc = readProjectSrc("src/main/java/com/example/ui/TubeFlowScreen.kt")
+    assertTrue("TubeFlowScreen must show opaque playback error bar", screenSrc.contains("playback_error_bar") && screenSrc.contains("playback_error_retry"))
   }
 }

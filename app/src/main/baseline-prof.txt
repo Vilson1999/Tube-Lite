@@ -1,7 +1,6 @@
 # Baseline Profile rules for faster cold start & smooth Compose rendering on SonTube
 HSPLcom/example/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLcom/example/MainActivity;->onResume()V
-HSPLcom/example/MainActivity;->buildPipParams(**)**
 HSPLcom/example/viewmodel/TubeFlowViewModel;-><init>(Landroid/app/Application;)V
 HSPLcom/example/data/SettingsRepository;->loadStartupSnapshot(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/example/webview/YouTubeEnginePolicy;->configureForYouTube(**)**

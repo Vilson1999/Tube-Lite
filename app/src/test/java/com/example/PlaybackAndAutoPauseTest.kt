@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Full regression suite covering video playback lifecycle, PiP auto-pause prevention,
+ * Full regression suite covering video playback lifecycle,
  * Music Mode / MiniPlayerBar audio continuity, Shorts isolation, slot freeze/unfreeze,
  * and key app flows across both Lite and Standard variants.
  */
@@ -85,10 +85,10 @@ class PlaybackAndAutoPauseTest {
     val miniOff = WatchModeScripts.buildMiniBarAudioScript(false)
     val pauseJs = WatchModeScripts.buildPauseScript()
 
-    // shouldKeepAliveNow must cover PiP, popup, and MiniPlayerBar in addition to Music Mode & B-Play
+    // shouldKeepAliveNow must cover popup and MiniPlayerBar in addition to Music Mode & B-Play (and NO PiP)
     val keepAliveBody = watchJs.substringAfter("function shouldKeepAliveNow()").substringBefore("function applyAudioAndVideoState()")
     assertTrue("shouldKeepAliveNow must exclude Shorts first", keepAliveBody.contains("if (isShortsPage()) return false;"))
-    assertTrue("shouldKeepAliveNow must include __stInPip", keepAliveBody.contains("window.__stInPip"))
+    assertFalse("shouldKeepAliveNow must not include removed __stInPip", keepAliveBody.contains("__stInPip"))
     assertTrue("shouldKeepAliveNow must include __stInPopup", keepAliveBody.contains("window.__stInPopup"))
     assertTrue("shouldKeepAliveNow must include __stMiniAudio", keepAliveBody.contains("window.__stMiniAudio"))
 
@@ -103,54 +103,34 @@ class PlaybackAndAutoPauseTest {
     assertTrue("MiniBar entry must check recent playback window", miniOn.contains("__stLastPlayingAt"))
     assertTrue("MiniBar entry must set __stPopupWasPlaying", miniOn.contains("window.__stPopupWasPlaying=shouldResume"))
     assertTrue("MiniBar entry must respect __stFocusPaused", miniOn.contains("window.__stFocusPaused"))
-    assertTrue("MiniBar exit must preserve __stPopupWasPlaying when PiP is active", miniOff.contains("if(!window.__stInPip)window.__stPopupWasPlaying=false"))
+    assertTrue("MiniBar exit must clear __stPopupWasPlaying", miniOff.contains("window.__stPopupWasPlaying=false"))
     assertTrue("Pause script must clear __stPopupWasPlaying", pauseJs.contains("window.__stPopupWasPlaying=false"))
   }
 
   @Test
-  fun `pip mode guards keep playback alive across home swipe and exit cleanly`() {
-    val pipOn = WatchModeScripts.buildPopupModeScript(enabled = true, wasPlayingHint = true)
-    val pipOff = WatchModeScripts.buildPopupModeScript(enabled = false)
+  fun `pip mode is completely removed across manifest, kotlin, and scripts`() {
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true)
+    val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = false)
+    val manifestSrc = readProjectFile("src/main/AndroidManifest.xml")
     val mainSrc = readProjectFile("src/main/java/com/example/MainActivity.kt")
     val screenSrc = readProjectFile("src/main/java/com/example/ui/TubeFlowScreen.kt")
+    val settingsSrc = readProjectFile("src/main/java/com/example/ui/components/AppSettingsModal.kt")
 
-    assertTrue("PiP enter must set __stInPip=true", pipOn.contains("window.__stInPip=true"))
-    assertTrue("PiP enter must guard pause/visibilitychange", pipOn.contains("'pause'") && pipOn.contains("'visibilitychange'"))
-    assertFalse("PiP enter must NOT re-arm resume timers on resize", pipOn.contains("addEventListener('resize'"))
-    assertTrue("PiP enter must bound retries within an entry window", pipOn.contains("__stPipMaxResumes") && pipOn.contains("__stPipEnteredAt") && pipOn.contains("canAttemptPipResume"))
-    assertTrue("PiP enter must respect __stUserPaused and __stFocusPaused", pipOn.contains("if(window.__stUserPaused||window.__stFocusPaused)shouldResume=false"))
-    assertTrue("PiP exit must clear __stInPip and __stPopupWasPlaying", pipOff.contains("window.__stInPip=false") && pipOff.contains("window.__stPopupWasPlaying=false"))
-    assertFalse("Auto-enter PiP must default to disabled", AppSettings().autoEnterPip)
+    assertFalse("Manifest must not declare supportsPictureInPicture", manifestSrc.contains("supportsPictureInPicture"))
+    assertFalse("MainActivity must not reference PictureInPicture", mainSrc.contains("PictureInPicture") || mainSrc.contains("enterVideoPipMode"))
+    assertFalse("TubeFlowScreen must not reference PiP mode", screenSrc.contains("isInPipMode") || screenSrc.contains("onEnterPipRequested"))
+    assertFalse("Settings must not expose Auto-enter PiP", settingsSrc.contains("setting_auto_enter_pip"))
+    assertFalse("Core script must not reference __stInPip", coreJs.contains("__stInPip"))
+    assertFalse("Watch script must not reference __stInPip or st-pill-pip", watchJs.contains("__stInPip") || watchJs.contains("st-pill-pip"))
 
-    val watchPauseGuard =
-      WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = false)
-        .substringAfter("document.addEventListener('pause'")
-        .substringBefore("document.addEventListener('timeupdate'")
-    assertTrue("Watch pause guard must yield to bounded PiP guard during __stInPip", watchPauseGuard.contains("if (window.__stInPip) return;"))
-
-    // Core visibility shield must include __stMiniAudio, __stInPip, and __stInPopup
+    // Core visibility shield must still guard __stMiniAudio and __stInPopup
     val coreKeepAlive = coreJs.substringAfter("function shouldKeepAlive()").substringBefore("Object.defineProperty(document, 'hidden'")
-    assertTrue("Core shield must guard __stInPip", coreKeepAlive.contains("window.__stInPip"))
     assertTrue("Core shield must guard __stInPopup", coreKeepAlive.contains("window.__stInPopup"))
     assertTrue("Core shield must guard __stMiniAudio", coreKeepAlive.contains("window.__stMiniAudio"))
-
-    // Native lifecycle guards
-    assertTrue("MainActivity.onStop must skip suspending during armed auto-enter PiP", mainSrc.contains("autoEnterPipArmed == true") && mainSrc.contains("wasRecentlyPlaying()"))
-    assertTrue("MainActivity must debounce PiP RemoteAction icon flips", mainSrc.contains("PIP_STATE_DEBOUNCE_MS"))
-    assertTrue("TubeFlowScreen must guard background effect during PiP transition", screenSrc.contains("pipTransitionGuard"))
-
-    // Aspect ratio clamping sanity checks
-    val ratio16x9 = MainActivity.computePipAspectRatio(1920, 1080)
-    assertEquals(1.778f, ratio16x9.toFloat(), 0.01f)
-    val ratioTall = MainActivity.computePipAspectRatio(200, 1000)
-    assertTrue("Tall aspect ratio must clamp to PiP min", ratioTall.toFloat() >= 0.418f)
-    val ratioWide = MainActivity.computePipAspectRatio(5000, 1000)
-    assertTrue("Ultra-wide aspect ratio must clamp to PiP max", ratioWide.toFloat() <= 2.391f)
   }
 
   @Test
-  fun `webview slot freeze and unfreeze keep window visibility alive during pip and background audio`() {
+  fun `webview slot freeze and unfreeze keep window visibility alive during background audio`() {
     val wv = SonTubeWebView(app)
 
     // Initially foreground & not frozen
@@ -175,12 +155,8 @@ class PlaybackAndAutoPauseTest {
 
     val visMethod = SonTubeWebView::class.java.getDeclaredMethod("onWindowVisibilityChanged", Int::class.javaPrimitiveType)
     visMethod.isAccessible = true
-    wv.isInPipMode = true
     visMethod.invoke(wv, View.GONE)
-    wv.isInPipMode = false
-    wv.autoEnterPipArmed = true
     visMethod.invoke(wv, View.INVISIBLE)
-    wv.autoEnterPipArmed = false
 
     // TubeFlowScreen must unfreeze slots rather than bypassing isFrozenSlot
     val screenSrc = readProjectFile("src/main/java/com/example/ui/TubeFlowScreen.kt")

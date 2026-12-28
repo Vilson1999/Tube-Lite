@@ -63,14 +63,14 @@
     try {
       if (!isBrowseFeedPath()) return;
       var realCards = document.querySelectorAll(
-        'ytm-video-with-context-renderer, ytm-rich-item-renderer, ytd-rich-item-renderer, yt-lockup-view-model, ytm-lockup-view-model'
+        'ytm-video-with-context-renderer, ytm-rich-item-renderer, yt-lockup-view-model, ytm-lockup-view-model'
       );
       if (!realCards || realCards.length < 2) return;
       var hasChips = !!document.querySelector(
-        'ytm-chip-cloud-renderer, ytm-feed-filter-chip-bar-renderer, ytd-feed-filter-chip-bar-renderer, chip-bar-view-model'
+        'ytm-chip-cloud-renderer, ytm-feed-filter-chip-bar-renderer, chip-bar-view-model'
       );
       var shortItems = document.querySelectorAll(
-        'ytm-reel-item-renderer, ytd-reel-item-renderer, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, shorts-lockup-view-model'
+        'ytm-reel-item-renderer, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, shorts-lockup-view-model'
       );
       var bp = {
         cols: getGridCols(),
@@ -114,7 +114,7 @@
       var now = Date.now();
       if (now - lastSnapshotSaveAt < 5000) return;
       var cards = document.querySelectorAll(
-        'ytm-video-with-context-renderer, ytm-rich-item-renderer, ytd-rich-item-renderer'
+        'ytm-video-with-context-renderer, ytm-rich-item-renderer'
       );
       if (!cards || cards.length < 2) return;
       var items = [];
@@ -382,7 +382,7 @@
     if (secondary && secondary.parentNode) {
       return { parent: secondary.parentNode, before: secondary };
     }
-    var meta = document.querySelector('ytm-slim-video-metadata-section-renderer, ytm-watch-metadata, ytd-watch-metadata');
+    var meta = document.querySelector('ytm-slim-video-metadata-section-renderer, ytm-watch-metadata');
     if (meta && meta.parentNode) {
       return { parent: meta.parentNode, before: meta.nextSibling };
     }
@@ -391,7 +391,7 @@
 
   function hasRenderedFeedCards() {
     var cards = document.querySelectorAll(
-      'ytm-video-with-context-renderer, ytm-rich-item-renderer, ytd-rich-item-renderer, ytm-compact-video-renderer, yt-lockup-view-model, ytm-lockup-view-model'
+      'ytm-video-with-context-renderer, ytm-rich-item-renderer, ytm-compact-video-renderer, yt-lockup-view-model, ytm-lockup-view-model'
     );
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i];
@@ -403,10 +403,10 @@
   }
 
   function hasRenderedRelatedCards() {
-    var container = document.querySelector('ytm-watch-next-secondary-results-renderer, #related, ytd-watch-next-secondary-results-renderer');
+    var container = document.querySelector('ytm-watch-next-secondary-results-renderer, #related');
     if (!container) return false;
     var cards = container.querySelectorAll(
-      'ytm-compact-video-renderer, ytm-video-with-context-renderer, ytm-compact-radio-renderer, ytm-compact-playlist-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-lockup-view-model'
+      'ytm-compact-video-renderer, ytm-video-with-context-renderer, ytm-compact-radio-renderer, ytm-compact-playlist-renderer, yt-lockup-view-model, ytm-lockup-view-model'
     );
     for (var i = 0; i < cards.length; i++) {
       if (cards[i] && cards[i].offsetHeight >= 36) return true;

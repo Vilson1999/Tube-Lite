@@ -11,15 +11,6 @@ enum class ThemeMode {
   }
 }
 
-enum class SettingsFolder {
-  ACCOUNT,
-  APPEARANCE,
-  ADBLOCK,
-  PLAYBACK,
-  PRIVACY,
-  ABOUT,
-}
-
 enum class VideoQualityPref(val playerLevel: String, val label: String) {
   AUTO("auto", "Auto"),
   HD1080("hd1080", "1080p"),
@@ -53,10 +44,7 @@ data class AppSettings(
   val audioMode: Boolean = false,
   val backgroundPlayback: Boolean = true,
   val closeWhenIdleInBackground: Boolean = true,
-  val resumeLastPage: Boolean = false,
-  val desktopMode: Boolean = false,
   val dataSaverMode: Boolean = !com.example.BuildConfig.IS_W_BASE,
-  val autoEnterPip: Boolean = false,
   val defaultVideoQuality: VideoQualityPref = VideoQualityPref.SD360,
 
   // Privacy & Data
@@ -64,12 +52,10 @@ data class AppSettings(
   val autoCleanCache: Boolean = true,
   val strictYouTubeLock: Boolean = true,
 
-  // Saved state / menus
+  // Saved state
   val lastUrl: String = DEFAULT_YOUTUBE_URL,
-  val expandedFolders: Set<String> = setOf(SettingsFolder.ADBLOCK.name, SettingsFolder.PLAYBACK.name),
 ) {
   companion object {
     const val DEFAULT_YOUTUBE_URL = "https://m.youtube.com"
-    const val DESKTOP_YOUTUBE_URL = "https://www.youtube.com"
   }
 }

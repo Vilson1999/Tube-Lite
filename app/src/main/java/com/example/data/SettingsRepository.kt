@@ -6,11 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +28,6 @@ class SettingsRepository(private val context: Context) {
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val SYNC_SYSTEM_BARS = booleanPreferencesKey("sync_system_bars")
     val GRID_COLUMNS = intPreferencesKey("grid_columns")
-    val LEGACY_GRID_COLUMNS = intPreferencesKey("big_screen_grid_columns")
 
     val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
     val SKIP_VIDEO_ADS = booleanPreferencesKey("skip_video_ads")
@@ -41,10 +38,7 @@ class SettingsRepository(private val context: Context) {
     val AUDIO_MODE = booleanPreferencesKey("audio_mode")
     val BACKGROUND_PLAYBACK = booleanPreferencesKey("b_play_enabled")
     val CLOSE_WHEN_IDLE_BG = booleanPreferencesKey("close_when_idle_bg")
-    val RESUME_LAST_PAGE = booleanPreferencesKey("resume_last_page")
-    val DESKTOP_MODE = booleanPreferencesKey("desktop_mode")
     val DATA_SAVER_MODE = booleanPreferencesKey("data_saver_mode")
-    val AUTO_ENTER_PIP = booleanPreferencesKey("auto_enter_pip")
     val DEFAULT_VIDEO_QUALITY = stringPreferencesKey("default_video_quality")
 
     val SAVE_ON_EXIT = booleanPreferencesKey("save_on_exit")
@@ -52,7 +46,6 @@ class SettingsRepository(private val context: Context) {
     val STRICT_YOUTUBE_LOCK = booleanPreferencesKey("strict_youtube_lock")
 
     val LAST_URL = stringPreferencesKey("last_url")
-    val EXPANDED_FOLDERS = stringSetPreferencesKey("expanded_folders")
     val WATCH_PROGRESS_MAP = stringPreferencesKey("watch_progress_map")
     val BOOKMARKS_JSON = stringPreferencesKey("bookmarks_json")
     val WATCH_HISTORY_JSON = stringPreferencesKey("watch_history_json")
@@ -114,10 +107,7 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.AUDIO_MODE] = settings.audioMode
       prefs[Keys.BACKGROUND_PLAYBACK] = true
       prefs[Keys.CLOSE_WHEN_IDLE_BG] = settings.closeWhenIdleInBackground
-      prefs[Keys.RESUME_LAST_PAGE] = settings.resumeLastPage
-      prefs[Keys.DESKTOP_MODE] = settings.desktopMode
       prefs[Keys.DATA_SAVER_MODE] = settings.dataSaverMode
-      prefs[Keys.AUTO_ENTER_PIP] = settings.autoEnterPip
       prefs[Keys.DEFAULT_VIDEO_QUALITY] = settings.defaultVideoQuality.name
 
       prefs[Keys.SAVE_ON_EXIT] = settings.saveOnExit
@@ -125,7 +115,6 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.STRICT_YOUTUBE_LOCK] = settings.strictYouTubeLock
 
       prefs[Keys.LAST_URL] = settings.lastUrl.ifBlank { AppSettings.DEFAULT_YOUTUBE_URL }
-      prefs[Keys.EXPANDED_FOLDERS] = settings.expandedFolders
     }
   }
 
@@ -335,7 +324,7 @@ class SettingsRepository(private val context: Context) {
       syncSystemBars = this[Keys.SYNC_SYSTEM_BARS] ?: defaultSettings.syncSystemBars,
       gridColumns =
         com.example.webview.BigScreenModeScripts.sanitizeGridColumns(
-          this[Keys.GRID_COLUMNS] ?: this[Keys.LEGACY_GRID_COLUMNS] ?: defaultSettings.gridColumns,
+          this[Keys.GRID_COLUMNS] ?: defaultSettings.gridColumns,
         ),
       adBlockEnabled = this[Keys.ADBLOCK_ENABLED] ?: defaultSettings.adBlockEnabled,
       skipVideoAds = this[Keys.SKIP_VIDEO_ADS] ?: defaultSettings.skipVideoAds,
@@ -346,10 +335,7 @@ class SettingsRepository(private val context: Context) {
       backgroundPlayback = true,
       closeWhenIdleInBackground =
         this[Keys.CLOSE_WHEN_IDLE_BG] ?: defaultSettings.closeWhenIdleInBackground,
-      resumeLastPage = this[Keys.RESUME_LAST_PAGE] ?: defaultSettings.resumeLastPage,
-      desktopMode = this[Keys.DESKTOP_MODE] ?: defaultSettings.desktopMode,
       dataSaverMode = this[Keys.DATA_SAVER_MODE] ?: defaultSettings.dataSaverMode,
-      autoEnterPip = this[Keys.AUTO_ENTER_PIP] ?: defaultSettings.autoEnterPip,
       defaultVideoQuality =
         this[Keys.DEFAULT_VIDEO_QUALITY]?.let { VideoQualityPref.fromName(it) }
           ?: defaultSettings.defaultVideoQuality,
@@ -357,7 +343,6 @@ class SettingsRepository(private val context: Context) {
       autoCleanCache = this[Keys.AUTO_CLEAN_CACHE] ?: defaultSettings.autoCleanCache,
       strictYouTubeLock = this[Keys.STRICT_YOUTUBE_LOCK] ?: defaultSettings.strictYouTubeLock,
       lastUrl = this[Keys.LAST_URL] ?: defaultSettings.lastUrl,
-      expandedFolders = this[Keys.EXPANDED_FOLDERS] ?: defaultSettings.expandedFolders,
     )
   }
 }

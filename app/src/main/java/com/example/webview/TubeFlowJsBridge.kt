@@ -14,7 +14,7 @@ class TubeFlowJsBridge(
   private val onBookmarkToggle: (videoId: String, title: String, url: String, thumbUrl: String) -> Unit = { _, _, _, _ -> },
   private val onBookmarksOpenRequested: () -> Unit = {},
   private val onSettingsOpenRequested: () -> Unit = {},
-  private val onEnterPip: () -> Unit = {},
+  private val onPlaybackErrorReported: (code: Int) -> Unit = {},
   private val isBridgeAllowed: () -> Boolean = { true },
 ) {
 
@@ -82,12 +82,6 @@ class TubeFlowJsBridge(
   }
 
   @JavascriptInterface
-  fun onEnterPipRequested() {
-    if (!isBridgeAllowed()) return
-    onEnterPip()
-  }
-
-  @JavascriptInterface
   fun onMediaInfoChanged(videoId: String, title: String, thumbUrl: String) {
     if (!isBridgeAllowed()) return
     val safeThumb = if (thumbUrl.startsWith("https://")) thumbUrl.take(260) else ""
@@ -100,6 +94,13 @@ class TubeFlowJsBridge(
     val safeCur = if (currentSec.isFinite() && currentSec >= 0f) currentSec else 0f
     val safeDur = if (durationSec.isFinite() && durationSec >= 0f) durationSec else 0f
     onPlaybackProgress(safeCur, safeDur)
+  }
+
+  @JavascriptInterface
+  fun onPlaybackError(code: Int) {
+    if (!isBridgeAllowed()) return
+    val safeCode = if (code in 0..10) code else 1
+    onPlaybackErrorReported(safeCode)
   }
 
   companion object {

@@ -273,7 +273,6 @@ object YouTubeAdBlocker {
     settings: AppSettings,
     effectiveDarkTheme: Boolean,
     includeLiteCss: Boolean = !BuildConfig.IS_W_BASE,
-    enablePip: Boolean = false,
   ): String {
     val cfg = buildConfigJson(settings, effectiveDarkTheme, isLite = includeLiteCss)
     val coreJs =
@@ -293,7 +292,6 @@ object YouTubeAdBlocker {
         initialAudioMode = settings.audioMode,
         initialBPlay = settings.backgroundPlayback,
         initialDataSaver = settings.dataSaverMode,
-        enablePip = enablePip,
       )
     val gridScript = BigScreenModeScripts.buildGridScript(settings.gridColumns)
     return "$coreJs\n$liteCssScript\n$skeletonScript\n$watchScript\n$gridScript"

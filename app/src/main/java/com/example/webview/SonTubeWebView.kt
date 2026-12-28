@@ -14,8 +14,6 @@ class SonTubeWebView(context: Context) : WebView(context) {
   @Volatile var allowBackgroundPlayback: Boolean = true
   @Volatile var isMediaPlaying: Boolean = false
   @Volatile var isAppInBackground: Boolean = false
-  @Volatile var isInPipMode: Boolean = false
-  @Volatile var autoEnterPipArmed: Boolean = false
   @Volatile var pausedForFocusLoss: Boolean = false
   @Volatile var isFrozenSlot: Boolean = false
   @Volatile private var lastSuspendedState: Boolean? = null
@@ -51,8 +49,8 @@ class SonTubeWebView(context: Context) : WebView(context) {
   }
 
   override fun onWindowVisibilityChanged(visibility: Int) {
-    if ((isInPipMode || autoEnterPipArmed || (allowBackgroundPlayback && (isMediaPlaying || pausedForFocusLoss))) && visibility != View.VISIBLE) {
-      // Keep Chromium's audio/video pipeline alive during PiP, screen-off, or direct app switch
+    if (allowBackgroundPlayback && (isMediaPlaying || pausedForFocusLoss) && visibility != View.VISIBLE) {
+      // Keep Chromium's audio/video pipeline alive during screen-off or direct app switch
       super.onWindowVisibilityChanged(View.VISIBLE)
     } else {
       super.onWindowVisibilityChanged(visibility)
@@ -64,11 +62,11 @@ class SonTubeWebView(context: Context) : WebView(context) {
     isMediaPlaying = playing
     allowBackgroundPlayback = bgPlaybackAllowed
 
-    // Never suspend while in PiP, armed for auto-enter PiP, or while background playback is allowed and media is active
-    val keepAlive = isInPipMode || autoEnterPipArmed || (bgPlaybackAllowed && (playing || pausedForFocusLoss))
+    // Never suspend while background playback is allowed and media is active
+    val keepAlive = bgPlaybackAllowed && (playing || pausedForFocusLoss)
     val shouldSuspend = backgrounded && !keepAlive
     if (lastSuspendedState == shouldSuspend) {
-      if (backgrounded && !isInPipMode && !autoEnterPipArmed && !bgPlaybackAllowed && playing) {
+      if (backgrounded && !bgPlaybackAllowed && playing) {
         evaluateJavascript(
           "(function(){var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){if(!vs[i].paused){try{vs[i].pause();}catch(e){}}}})();",
           null,
@@ -91,7 +89,7 @@ class SonTubeWebView(context: Context) : WebView(context) {
       clearFocus()
       onPause()
     } else {
-      // Active foreground, PiP, or background audio-only/B play playback
+      // Active foreground or background audio-only/B play playback
       setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false)
       resumeTimers()
       onResume()

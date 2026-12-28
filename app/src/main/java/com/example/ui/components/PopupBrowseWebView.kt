@@ -93,7 +93,7 @@ fun SonTubeSlotWebView(
   onBookmarkToggled: (String, String, String, String) -> Unit = { _, _, _, _ -> },
   onOpenBookmarksRequested: () -> Unit = {},
   onOpenSettingsRequested: () -> Unit = {},
-  onEnterPipRequested: () -> Unit = {},
+  onPlaybackError: (Int) -> Unit = {},
 ) {
   val latestSettingsRef = rememberUpdatedState(settings)
   val latestDarkRef = rememberUpdatedState(isDark)
@@ -109,7 +109,7 @@ fun SonTubeSlotWebView(
       JsScriptLoader.init(ctx)
       val startUrl =
         initialUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) }
-          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null, latestSettingsRef.value.desktopMode)
+          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null)
       val startedAsBrowse =
         latestRoleRef.value == WebSlotRole.BROWSE || latestRoleRef.value == WebSlotRole.PRELOAD
       val switchTriggered = AtomicBoolean(false)
@@ -147,7 +147,6 @@ fun SonTubeSlotWebView(
           if (!isReclaimed) {
             YouTubeEnginePolicy.configureForYouTube(
               webView = this,
-              desktopMode = latestSettingsRef.value.desktopMode,
               isDark = latestDarkRef.value,
             )
           }
@@ -187,8 +186,8 @@ fun SonTubeSlotWebView(
               onSettingsOpenRequested = {
                 post { onOpenSettingsRequested() }
               },
-              onEnterPip = {
-                if (isMediaSlot(slotId)) post { onEnterPipRequested() }
+              onPlaybackErrorReported = { code ->
+                if (isMediaSlot(slotId)) post { onPlaybackError(code) }
               },
               isBridgeAllowed = { !YouTubeUrlGuard.isAuthUrl(slotPageUrlRef.get()) },
             )
@@ -220,8 +219,7 @@ fun SonTubeSlotWebView(
                 request: WebResourceRequest?,
               ): Boolean {
                 val targetUrl = request?.url?.toString() ?: return true
-                val resolvedDeepLink =
-                  YouTubeUrlGuard.resolveYouTubeDeepLink(targetUrl, latestSettingsRef.value.desktopMode)
+                val resolvedDeepLink = YouTubeUrlGuard.resolveYouTubeDeepLink(targetUrl)
                 val candidate = resolvedDeepLink ?: targetUrl
 
                 if (isBrowseSlot(slotId) && YouTubeUrlGuard.isYouTubeUrl(candidate) && isMediaPageUrl(candidate)) {
@@ -537,7 +535,7 @@ fun SonTubeSlotWebView(
         if (!startedLoad.get() && wv.url.isNullOrBlank()) {
           val target =
             initialUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) }
-              ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null, latestSettingsRef.value.desktopMode)
+              ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null)
           wv.post {
             if (isBrowseSlot(slotId) && wv.url.isNullOrBlank() && startedLoad.compareAndSet(false, true)) {
               YouTubeEnginePolicy.syncYouTubeThemeCookie(latestDarkRef.value)
@@ -562,7 +560,6 @@ fun SonTubeSlotWebView(
         wv.removeJavascriptInterface("TubeFlowBridge")
         wv.evaluateJavascript(WatchModeScripts.buildPauseScript(), null)
         wv.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-        wv.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
         wv.webViewClient = WebViewClient()
         wv.webChromeClient = null
         wv.stopLoading()

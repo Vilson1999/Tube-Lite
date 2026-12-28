@@ -57,7 +57,6 @@ object YouTubeEnginePolicy {
    */
   fun configureForYouTube(
     webView: SonTubeWebView,
-    desktopMode: Boolean,
     isDark: Boolean,
     isWBase: Boolean = BuildConfig.IS_W_BASE,
   ) {
@@ -99,16 +98,11 @@ object YouTubeEnginePolicy {
           textZoom = 100
           layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
           offscreenPreRaster = false
-          userAgentString = buildUserAgent(webView.context, desktopMode)
+          userAgentString = buildUserAgent(webView.context)
         } else {
           // SonTube (3GB+ RAM): balanced tile pre-rasterization & smooth animations for moderate CPU/GPU
           offscreenPreRaster = true
-          userAgentString =
-            if (desktopMode) {
-              buildUserAgent(webView.context, true)
-            } else {
-              WebSettings.getDefaultUserAgent(webView.context)
-            }
+          userAgentString = WebSettings.getDefaultUserAgent(webView.context)
         }
 
         loadsImagesAutomatically = true
@@ -122,8 +116,8 @@ object YouTubeEnginePolicy {
           forceDark = WebSettings.FORCE_DARK_OFF
         }
 
-        useWideViewPort = desktopMode
-        loadWithOverviewMode = desktopMode
+        useWideViewPort = false
+        loadWithOverviewMode = false
       }
     }
 
@@ -250,32 +244,19 @@ object YouTubeEnginePolicy {
    */
   fun buildFastOpenHintsAndScrollJs(): String = JsScriptLoader.load("youtube_hints.js")
 
-  private val CHROME_VERSION_REGEX = Regex("""Chrome/([\d.]+)""")
   private val VERSION_TOKEN_REGEX = Regex("""Version/\d+\.\d+\s*""")
   private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
 
   @Volatile private var cachedMobileUa: String? = null
-  @Volatile private var cachedDesktopUa: String? = null
 
   /**
-   * Derives a clean Chrome User-Agent directly from the device's actual System WebView UA
+   * Derives a clean mobile Chrome User-Agent directly from the device's actual System WebView UA
    * (stripping only the `; wv` and `Version/X.X` markers) so User-Agent, Sec-CH-UA headers,
    * and Chromium engine fingerprint stay 100% consistent and avoid YouTube bot checks.
    */
-  fun buildUserAgent(context: Context, desktopMode: Boolean): String {
-    if (desktopMode) {
-      cachedDesktopUa?.let { return it }
-    } else {
-      cachedMobileUa?.let { return it }
-    }
+  fun buildUserAgent(context: Context): String {
+    cachedMobileUa?.let { return it }
     val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
-    if (desktopMode) {
-      val chromeVersion =
-        CHROME_VERSION_REGEX.find(defaultUa)?.groupValues?.getOrNull(1) ?: "131.0.0.0"
-      val ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
-      if (defaultUa.isNotBlank()) cachedDesktopUa = ua
-      return ua
-    }
     if (defaultUa.isBlank()) {
       return "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }

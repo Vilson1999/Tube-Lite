@@ -37,8 +37,8 @@
     var cvStyle = document.createElement('style');
     cvStyle.id = 'st-feed-cv-css';
     cvStyle.textContent = [
-      'ytm-rich-item-renderer,ytm-video-with-context-renderer,ytd-rich-item-renderer{content-visibility:auto;contain-intrinsic-size:auto 280px;}',
-      'ytm-comment-thread-renderer,ytd-comment-thread-renderer{content-visibility:auto;contain-intrinsic-size:auto 160px;}'
+      'ytm-rich-item-renderer,ytm-video-with-context-renderer{content-visibility:auto;contain-intrinsic-size:auto 280px;}',
+      'ytm-comment-thread-renderer{content-visibility:auto;contain-intrinsic-size:auto 160px;}'
     ].join('');
     (document.head || document.documentElement).appendChild(cvStyle);
   }

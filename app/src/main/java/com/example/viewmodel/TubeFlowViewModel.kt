@@ -11,7 +11,6 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppSettings
 import com.example.data.BookmarkItem
-import com.example.data.SettingsFolder
 import com.example.data.SettingsRepository
 import com.example.data.ThemeMode
 import com.example.data.VideoQualityPref
@@ -42,7 +41,7 @@ sealed interface WebCommand {
   data object ClearCache : WebCommand
   data object ClearCookies : WebCommand
   data object RefreshInjection : WebCommand
-  data class SetDesktopMode(val enabled: Boolean) : WebCommand
+  data class RetryPlayback(val resumeSec: Float) : WebCommand
 }
 
 data class TubeFlowUiState(
@@ -68,8 +67,10 @@ data class TubeFlowUiState(
   val hasFirstPaint: Boolean = false,
   val loadProgress: Int = 0,
   val hasError: Boolean = false,
+  val playbackErrorCode: Int? = null,
   val canGoBack: Boolean = false,
   val currentUrl: String = AppSettings.DEFAULT_YOUTUBE_URL,
+  val pendingExternalUrl: String? = null,
   val bookmarks: List<BookmarkItem> = emptyList(),
   val watchHistory: List<WatchHistoryItem> = emptyList(),
   val showBookmarksSheet: Boolean = false,
@@ -119,12 +120,18 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
           ThemeMode.LIGHT -> false
           ThemeMode.AUTO -> sysDark
         }
-      val homeUrl = YouTubeUrlGuard.normalizeToYouTubeTarget(null, initial.desktopMode)
-      _uiState.update {
-        it.copy(
+      val homeUrl = YouTubeUrlGuard.normalizeToYouTubeTarget(null)
+      _uiState.update { current ->
+        val pendingUrl =
+          current.pendingExternalUrl?.let {
+            YouTubeUrlGuard.normalizeToYouTubeTarget(it)
+          }
+        val startupUrl = pendingUrl ?: homeUrl
+        current.copy(
           isLoaded = true,
-          settings = initial.copy(resumeLastPage = false),
-          currentUrl = homeUrl,
+          settings = initial,
+          currentUrl = startupUrl,
+          pendingExternalUrl = pendingUrl,
           pageColor = if (initialDark) Color(0xFF0F0F0F) else Color(0xFFFFFFFF),
           pageIsDark = initialDark,
           lastBrowseUrl = homeUrl,
@@ -170,7 +177,7 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   fun requestYouTubeSignIn(emailOverride: String? = null) {
     val state = _uiState.value
     val targetEmail = (emailOverride ?: state.settings.savedAccountEmail).trim().ifEmpty { null }
-    val signInUrl = YouTubeUrlGuard.buildYouTubeSignInUrl(targetEmail, state.settings.desktopMode)
+    val signInUrl = YouTubeUrlGuard.buildYouTubeSignInUrl(targetEmail)
     _uiState.update { it.copy(hasError = false, showSettingsSheet = false) }
     _webCommands.tryEmit(WebCommand.LoadUrl(signInUrl))
   }
@@ -189,15 +196,35 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
 
   fun onExternalIntentUrl(rawUrl: String?) {
     val state = _uiState.value
-    val resolved =
-      YouTubeUrlGuard.resolveYouTubeDeepLink(rawUrl, state.settings.desktopMode)
-        ?: rawUrl?.takeIf { YouTubeUrlGuard.isAllowedUrl(it, state.settings.strictYouTubeLock) }
-          ?.let { YouTubeUrlGuard.normalizeToYouTubeTarget(it, state.settings.desktopMode) }
+    val resolved = YouTubeUrlGuard.extractYouTubeUrlFromText(rawUrl)
 
     if (resolved != null) {
-      _uiState.update { it.copy(currentUrl = resolved, hasError = false) }
-      _webCommands.tryEmit(WebCommand.LoadUrl(resolved))
+      _uiState.update {
+        it.copy(
+          currentUrl = resolved,
+          pendingExternalUrl = resolved,
+          hasError = false,
+          playbackErrorCode = null,
+          isPopupMode = false,
+          isCustomFullscreen = false,
+          showSettingsSheet = false,
+          showBookmarksSheet = false,
+        )
+      }
+      if (state.isLoaded) {
+        _webCommands.tryEmit(WebCommand.LoadUrl(resolved))
+      }
       persistSettings { it.copy(lastUrl = resolved) }
+    }
+  }
+
+  fun consumePendingExternalUrl(handledUrl: String) {
+    _uiState.update { current ->
+      if (current.pendingExternalUrl == handledUrl) {
+        current.copy(pendingExternalUrl = null)
+      } else {
+        current
+      }
     }
   }
 
@@ -286,16 +313,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
 
   internal fun buildResumeUrl(rawUrl: String, positionSec: Float, durationSec: Float): String =
     LibraryHelpers.buildResumeUrl(rawUrl, positionSec, durationSec)
-
-  fun toggleFolder(folder: SettingsFolder) {
-    persistSettings { current ->
-      val updated = current.expandedFolders.toMutableSet()
-      if (!updated.add(folder.name)) {
-        updated.remove(folder.name)
-      }
-      current.copy(expandedFolders = updated)
-    }
-  }
 
   fun onSystemThemeChanged(systemDark: Boolean) {
     if (_uiState.value.settings.themeMode != ThemeMode.AUTO) return
@@ -401,15 +418,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     persistSettings { it.copy(closeWhenIdleInBackground = enabled) }
   }
 
-  fun setResumeLastPage(enabled: Boolean) {
-    persistSettings { it.copy(resumeLastPage = enabled) }
-  }
-
-  fun setDesktopMode(enabled: Boolean) {
-    persistSettings { it.copy(desktopMode = enabled) }
-    _webCommands.tryEmit(WebCommand.SetDesktopMode(enabled))
-  }
-
   fun setSaveOnExit(enabled: Boolean) {
     persistSettings { it.copy(saveOnExit = enabled) }
   }
@@ -432,11 +440,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     if (_uiState.value.settings.dataSaverMode == enabled) return
     persistSettings { it.copy(dataSaverMode = enabled) }
     showNotice(if (enabled) R.string.data_saver_on_notice else R.string.data_saver_off_notice)
-  }
-
-  fun setAutoEnterPip(enabled: Boolean) {
-    if (!BuildConfig.IS_W_BASE) return
-    persistSettings { it.copy(autoEnterPip = enabled) }
   }
 
   fun setDefaultVideoQuality(pref: VideoQualityPref) {
@@ -513,10 +516,34 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
       it.copy(
         isVideoPlaying = isPlaying,
         isPausedForFocusLoss = if (isPlaying) false else it.isPausedForFocusLoss,
+        playbackErrorCode = if (isPlaying) null else it.playbackErrorCode,
         videoWidth = width.coerceAtLeast(1),
         videoHeight = height.coerceAtLeast(1),
       )
     }
+  }
+
+  fun onPlaybackError(code: Int) {
+    _uiState.update { state ->
+      if (!isMediaPageUrl(state.currentUrl)) state
+      else state.copy(playbackErrorCode = code.coerceAtLeast(0), isVideoPlaying = false)
+    }
+  }
+
+  fun dismissPlaybackError() {
+    _uiState.update { it.copy(playbackErrorCode = null) }
+  }
+
+  fun retryPlayback() {
+    val state = _uiState.value
+    val savedSec =
+      if (state.mediaVideoId.isNotBlank()) {
+        getSavedProgressFor(state.mediaVideoId).coerceAtLeast(state.mediaPositionSec)
+      } else {
+        state.mediaPositionSec
+      }
+    _uiState.update { it.copy(playbackErrorCode = null, hasError = false) }
+    _webCommands.tryEmit(WebCommand.RetryPlayback(savedSec))
   }
 
   fun onFocusPausedChanged(pausedForCall: Boolean) {
@@ -668,9 +695,11 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   fun onPageUrlChanged(url: String?, canGoBack: Boolean) {
     if (!url.isNullOrBlank() && YouTubeUrlGuard.isYouTubeUrl(url)) {
       _uiState.update { state ->
+        val urlChanged = !state.currentUrl.equals(url, ignoreCase = true)
         state.copy(
           currentUrl = url,
           canGoBack = canGoBack,
+          playbackErrorCode = if (urlChanged) null else state.playbackErrorCode,
           lastBrowseUrl = if (!isMediaPageUrl(url)) url else state.lastBrowseUrl,
           settings = state.settings.copy(lastUrl = url),
         )
@@ -717,7 +746,7 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
       val nextUrl =
         targetBrowseUrl?.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !isMediaPageUrl(it) }
           ?: state.lastBrowseUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !isMediaPageUrl(it) }
-          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null, state.settings.desktopMode)
+          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null)
       state.copy(
         isPopupMode = false,
         isVideoPlaying = false,
@@ -746,7 +775,9 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun onPageError() {
-    _uiState.update { it.copy(hasError = true, isLoading = false, hasFirstPaint = true) }
+    _uiState.update {
+      it.copy(hasError = true, playbackErrorCode = null, isLoading = false, hasFirstPaint = true)
+    }
   }
 
   fun clearPageError() {

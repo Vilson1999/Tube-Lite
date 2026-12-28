@@ -41,7 +41,6 @@ android {
 
     resValue("string", "launcher_app_name", variantLabel)
     resValue("color", "launcher_icon_bg", if (isWBase) "#FFFFFF" else "#000000")
-    manifestPlaceholders["supportsPictureInPicture"] = isWBase.toString()
     buildConfigField("boolean", "IS_W_BASE", isWBase.toString())
     buildConfigField("String", "ENGINE_VARIANT", "\"${if (isWBase) "wbase" else "cbase"}\"")
     buildConfigField("String", "ENGINE_DISPLAY_NAME", "\"$variantEngineName\"")

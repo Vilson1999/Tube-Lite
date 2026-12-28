@@ -24,22 +24,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +52,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -112,8 +117,6 @@ fun TubeFlowScreen(
   isAppInBackground: Boolean,
   onWebViewChanged: (SonTubeWebView?) -> Unit,
   onExitApp: () -> Unit,
-  isInPipMode: Boolean = false,
-  onEnterPipRequested: () -> Unit = {},
   trimPreloadSignal: Int = 0,
 ) {
   val context = LocalContext.current
@@ -123,7 +126,6 @@ fun TubeFlowScreen(
 
   val latestSettings by rememberUpdatedState(state.settings)
   val latestDark by rememberUpdatedState(effectiveDarkTheme)
-  val latestIsInPipMode by rememberUpdatedState(isInPipMode)
   val adBlockEnabledRef = remember { AtomicBoolean(state.settings.adBlockEnabled) }
 
   LaunchedEffect(state.settings.adBlockEnabled) {
@@ -154,7 +156,7 @@ fun TubeFlowScreen(
   var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
   var askedNotifPermission by remember { mutableStateOf(false) }
 
-  // Lightweight GPU-only forward/back navigation transition (disabled in fullscreen & PiP)
+  // Lightweight GPU-only forward/back navigation transition (disabled in fullscreen)
   val navScope = rememberCoroutineScope()
   val navAnimProgress = remember { Animatable(1f) }
   var navAnimDir by remember { mutableIntStateOf(1) }
@@ -162,7 +164,7 @@ fun TubeFlowScreen(
   val navAnimDurationMs = if (BuildConfig.IS_W_BASE) 200 else 130
   val navAnimMaxOffsetPx = if (BuildConfig.IS_W_BASE) 42f else 24f
   val triggerNavTransition: (Int) -> Unit = { dir ->
-    if (customFullscreenView == null && !latestIsInPipMode) {
+    if (customFullscreenView == null) {
       navAnimDir = if (dir < 0) -1 else 1
       navScope.launch {
         navAnimProgress.snapTo(0f)
@@ -182,7 +184,6 @@ fun TubeFlowScreen(
   val updateSlotWebView: (Int, SonTubeWebView?) -> Unit = { slotId, wv ->
     slotWebViews[slotId] = wv
     if (slotId == mediaSlotIdRef.get()) {
-      wv?.isInPipMode = latestIsInPipMode
       webViewRef = wv
       onWebViewChanged(wv)
     }
@@ -197,7 +198,6 @@ fun TubeFlowScreen(
       runCatching {
         oldMediaWv?.evaluateJavascript(WatchModeScripts.buildPauseScript(), null)
         oldMediaWv?.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-        oldMediaWv?.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
       }
       mediaSlotIdRef.set(bId)
       browseSlotIdRef.set(-1)
@@ -229,7 +229,7 @@ fun TubeFlowScreen(
     val nextBrowseId = 1 - activeId
     val targetBrowseUrl =
       state.lastBrowseUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !viewModel.isMediaPageUrl(it) }
-        ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null, latestSettings.desktopMode)
+        ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null)
     // Save current video progress immediately before switching to audio-only MiniPlayerBar
     viewModel.flushWatchProgressNow()
     runCatching {
@@ -271,7 +271,6 @@ fun TubeFlowScreen(
     // Restore video immediately without reloading the active playing screen
     runCatching {
       webViewRef?.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-      webViewRef?.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
     }
     // Keep the warm browse slot saved as PRELOAD on both variants so pressing Back returns without reloading YouTube
     val existingBrowse = browseSlotIdRef.get()
@@ -307,7 +306,6 @@ fun TubeFlowScreen(
       runCatching {
         webViewRef?.evaluateJavascript(WatchModeScripts.buildPauseScript(), null)
         webViewRef?.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-        webViewRef?.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
       }
       browseSlotIdRef.set(-1)
       preloadSlotIdRef.set(-1)
@@ -380,7 +378,6 @@ fun TubeFlowScreen(
         mediaWv.unfreezeSlot()
         mediaWv.evaluateJavascript("window.__tfInBg=false;window.__stUserPaused=false;", null)
         mediaWv.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-        mediaWv.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
         mediaWv.evaluateJavascript(
           "(function(){return window.__stOpenVideoSpa?window.__stOpenVideoSpa($quotedUrl):false;})();",
         ) { result ->
@@ -394,7 +391,6 @@ fun TubeFlowScreen(
     } else {
       runCatching {
         webViewRef?.evaluateJavascript(WatchModeScripts.buildMiniBarAudioScript(false), null)
-        webViewRef?.evaluateJavascript(WatchModeScripts.buildPopupModeScript(false), null)
       }
       browseSlotIdRef.set(-1)
       browseSlotId = null
@@ -524,8 +520,8 @@ fun TubeFlowScreen(
   }
 
   // Handle back presses cleanly: close overlays -> exit fullscreen -> return to YouTube Home (with Mini Player for playing regular video) -> exit only from Home
-  BackHandler(enabled = !isInPipMode) {
-    val homeUrl = YouTubeUrlGuard.normalizeToYouTubeTarget(null, latestSettings.desktopMode)
+  BackHandler(enabled = true) {
+    val homeUrl = YouTubeUrlGuard.normalizeToYouTubeTarget(null)
     val navigateBackOrHome: (SonTubeWebView?) -> Unit = { wv ->
       if (wv == null) {
         onExitApp()
@@ -608,6 +604,20 @@ fun TubeFlowScreen(
     }
   }
 
+  // Consume shared/deep-linked YouTube URLs immediately once WebView is ready (cold or warm launch)
+  LaunchedEffect(state.pendingExternalUrl, state.isLoaded, webViewRef) {
+    val target = state.pendingExternalUrl ?: return@LaunchedEffect
+    if (!state.isLoaded) return@LaunchedEffect
+    val wv = webViewRef ?: return@LaunchedEffect
+    val currentLoaded = wv.url.orEmpty()
+    if (!currentLoaded.equals(target, ignoreCase = true)) {
+      viewModel.clearPageError()
+      triggerNavTransition(1)
+      wv.loadUrl(target)
+    }
+    viewModel.consumePendingExternalUrl(target)
+  }
+
   // Execute commands dispatched by ViewModel
   LaunchedEffect(viewModel) {
     viewModel.webCommands.collect { command ->
@@ -617,6 +627,9 @@ fun TubeFlowScreen(
           viewModel.clearPageError()
           triggerNavTransition(1)
           wv.loadUrl(command.url)
+          if (viewModel.uiState.value.pendingExternalUrl == command.url) {
+            viewModel.consumePendingExternalUrl(command.url)
+          }
         }
         WebCommand.Reload -> {
           viewModel.clearPageError()
@@ -628,13 +641,7 @@ fun TubeFlowScreen(
         }
         WebCommand.GoHome -> {
           viewModel.clearPageError()
-          val homeUrl =
-            if (latestSettings.desktopMode) {
-              AppSettings.DESKTOP_YOUTUBE_URL
-            } else {
-              AppSettings.DEFAULT_YOUTUBE_URL
-            }
-          wv.loadUrl(homeUrl)
+          wv.loadUrl(AppSettings.DEFAULT_YOUTUBE_URL)
         }
         WebCommand.ClearCache -> {
           wv.clearCache(true)
@@ -650,13 +657,27 @@ fun TubeFlowScreen(
           val script = YouTubeAdBlocker.buildUpdateConfigScript(latestSettings, latestDark)
           wv.evaluateJavascript(script, null)
         }
-        is WebCommand.SetDesktopMode -> {
-          val targetUrl = YouTubeUrlGuard.normalizeToYouTubeTarget(wv.url, command.enabled)
-          wv.settings.userAgentString = YouTubeEnginePolicy.buildUserAgent(wv.context, command.enabled)
-          wv.settings.useWideViewPort = command.enabled
-          wv.settings.loadWithOverviewMode = command.enabled
-          wv.evaluateJavascript("window.__tfInstalled=false;", null)
-          wv.loadUrl(targetUrl)
+        is WebCommand.RetryPlayback -> {
+          val resumeSec = command.resumeSec.coerceAtLeast(0f)
+          val fallbackUrl =
+            viewModel.buildResumeUrl(
+              rawUrl = wv.url ?: viewModel.uiState.value.currentUrl,
+              positionSec = resumeSec,
+              durationSec = viewModel.uiState.value.mediaDurationSec,
+            )
+          wv.evaluateJavascript(
+            "(function(){return window.__stRetryPlayback?window.__stRetryPlayback($resumeSec):false;})();",
+          ) { result ->
+            if (result != "true") {
+              wv.post {
+                if (YouTubeUrlGuard.isYouTubeUrl(fallbackUrl)) {
+                  wv.loadUrl(fallbackUrl)
+                } else {
+                  wv.reload()
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -683,7 +704,7 @@ fun TubeFlowScreen(
       val targetPreloadId = 1 - mediaSlotIdRef.get()
       val targetBrowseUrl =
         state.lastBrowseUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !viewModel.isMediaPageUrl(it) }
-          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null, latestSettings.desktopMode)
+          ?: YouTubeUrlGuard.normalizeToYouTubeTarget(null)
       if (preloadSlotIdRef.get() != targetPreloadId) {
         preloadSlotIdRef.set(targetPreloadId)
         preloadSlotId = targetPreloadId
@@ -780,35 +801,28 @@ fun TubeFlowScreen(
   }
 
   // Keep SonTubeWebView background playback & low-RAM idle suspension synchronized (avoid foreground churn)
-  val effectivelyBackgrounded = isAppInBackground && !isInPipMode
   LaunchedEffect(
     webViewRef,
-    effectivelyBackgrounded,
-    isInPipMode,
+    isAppInBackground,
     state.settings.audioMode,
     state.settings.backgroundPlayback,
     state.settings.closeWhenIdleInBackground,
   ) {
     val wv = webViewRef ?: return@LaunchedEffect
-    wv.isInPipMode = isInPipMode
     val playingNow = viewModel.uiState.value.isVideoPlaying
-    val keepAlive = isInPipMode || viewModel.shouldKeepAliveInBackground()
-    val pipTransitionGuard =
-      BuildConfig.IS_W_BASE &&
-        (isInPipMode || (wv.autoEnterPipArmed && viewModel.isMediaActiveForBackground()))
-    val effectiveKeepAlive = keepAlive || pipTransitionGuard
+    val keepAlive = viewModel.shouldKeepAliveInBackground()
 
-    if (effectivelyBackgrounded && !pipTransitionGuard) {
+    if (isAppInBackground) {
       wv.evaluateJavascript(WatchModeScripts.buildBackgroundTransition(true), null)
     } else {
       wv.evaluateJavascript(WatchModeScripts.buildBackgroundTransition(false), null)
     }
     wv.syncPlaybackLifecycle(
-      backgrounded = effectivelyBackgrounded,
+      backgrounded = isAppInBackground,
       playing = playingNow,
-      bgPlaybackAllowed = effectiveKeepAlive,
+      bgPlaybackAllowed = keepAlive,
     )
-    if (effectivelyBackgrounded && !playingNow && !pipTransitionGuard) {
+    if (isAppInBackground && !playingNow) {
       viewModel.autoCleanCacheIfNeeded(aggressive = false)
     }
   }
@@ -830,7 +844,7 @@ fun TubeFlowScreen(
   ) {
     Column(modifier = Modifier.fillMaxSize()) {
       // Status (notification) bar background colored to match YouTube's actual topbar (incl. player screen)
-      if (!state.isCustomFullscreen && !isInPipMode) {
+      if (!state.isCustomFullscreen) {
         Box(
           modifier =
             Modifier.fillMaxWidth()
@@ -870,7 +884,7 @@ fun TubeFlowScreen(
                     Modifier.fillMaxSize().zIndex(0f).background(barColor)
                   else ->
                     Modifier.fillMaxSize().zIndex(1f).then(
-                      if (isNavAnimating && customFullscreenView == null && !isInPipMode) {
+                      if (isNavAnimating && customFullscreenView == null) {
                         Modifier.graphicsLayer {
                           val p = navAnimProgress.value
                           translationX = (1f - p) * navAnimMaxOffsetPx * navAnimDir
@@ -887,7 +901,7 @@ fun TubeFlowScreen(
                   when {
                     !recoveryUrl.isNullOrBlank() && YouTubeUrlGuard.isYouTubeUrl(recoveryUrl) -> recoveryUrl
                     slotRole == WebSlotRole.BROWSE || slotRole == WebSlotRole.PRELOAD -> state.lastBrowseUrl
-                    else -> state.currentUrl
+                    else -> state.pendingExternalUrl ?: state.currentUrl
                   }
                 }
 
@@ -926,14 +940,12 @@ fun TubeFlowScreen(
                   onBookmarkToggled = viewModel::toggleBookmark,
                   onOpenBookmarksRequested = viewModel::openBookmarks,
                   onOpenSettingsRequested = viewModel::openSettings,
-                  onEnterPipRequested = onEnterPipRequested,
+                  onPlaybackError = viewModel::onPlaybackError,
                   onShowCustomView = { fsView, callback ->
                     if (customFullscreenView != null) {
                       callback?.onCustomViewHidden()
                     } else {
-                      if (!latestIsInPipMode) {
-                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                      }
+                      activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                       val wasPlaying = viewModel.uiState.value.isVideoPlaying
                       runCatching {
                         webViewRef?.onResume()
@@ -996,16 +1008,70 @@ fun TubeFlowScreen(
         // App opens directly into WebView without a splash/loading screen overlay or top loading bar
 
         // Offline / Error state with automatic retry when internet returns
-        if (state.hasError && !isInPipMode) {
+        if (state.hasError) {
           com.example.ui.components.OfflineOverlay(
             onRetry = viewModel::requestReload,
             modifier = Modifier.fillMaxSize().zIndex(5f),
           )
         }
 
+        // Solid opaque inline playback error recovery bar (no blur or transparency)
+        val playbackErr = state.playbackErrorCode
+        if (playbackErr != null && !state.hasError) {
+          Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            shape = RoundedCornerShape(16.dp),
+            modifier =
+              Modifier.align(Alignment.BottomCenter)
+                .zIndex(4.5f)
+                .fillMaxWidth()
+                .padding(
+                  start = 12.dp,
+                  end = 12.dp,
+                  bottom = if (state.isPopupMode && !state.isCustomFullscreen) 68.dp else 12.dp,
+                )
+                .testTag("playback_error_bar"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+              )
+              Spacer(modifier = Modifier.width(10.dp))
+              Text(
+                text =
+                  stringResource(
+                    if (playbackErr == 0) R.string.playback_error_stalled
+                    else R.string.playback_error_title,
+                  ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+              )
+              TextButton(
+                onClick = viewModel::dismissPlaybackError,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("playback_error_dismiss"),
+              ) {
+                Text(stringResource(R.string.action_dismiss))
+              }
+              Button(
+                onClick = viewModel::retryPlayback,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("playback_error_retry"),
+              ) {
+                Text(stringResource(R.string.action_retry))
+              }
+            }
+          }
+        }
+
 
         // Floating 56.dp audio mini player bar sitting flush over YouTube's bottom bar (same solid color)
-        if (state.isPopupMode && !state.isCustomFullscreen && !isInPipMode) {
+        if (state.isPopupMode && !state.isCustomFullscreen) {
           MiniPlayerBar(
             title = state.mediaTitle,
             thumbUrl = state.mediaThumbUrl,
@@ -1028,24 +1094,22 @@ fun TubeFlowScreen(
         }
 
         // Snackbar notices anchored cleanly above nav bar (and above docked MiniPlayerBar when active)
-        if (!isInPipMode) {
-          SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-              Modifier.align(Alignment.BottomCenter)
-                .zIndex(4f)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(
-                  bottom = if (state.isPopupMode) 68.dp else 12.dp,
-                  start = 16.dp,
-                  end = 16.dp,
-                ),
-          )
-        }
+        SnackbarHost(
+          hostState = snackbarHostState,
+          modifier =
+            Modifier.align(Alignment.BottomCenter)
+              .zIndex(4f)
+              .windowInsetsPadding(WindowInsets.navigationBars)
+              .padding(
+                bottom = if (state.isPopupMode) 68.dp else 12.dp,
+                start = 16.dp,
+                end = 16.dp,
+              ),
+        )
       }
 
       // Navigation bar background colored to match webpage theme
-      if (!state.isCustomFullscreen && !isInPipMode) {
+      if (!state.isCustomFullscreen) {
         Box(
           modifier =
             Modifier.fillMaxWidth()
@@ -1100,9 +1164,7 @@ fun TubeFlowScreen(
       onGridColumnsChanged = viewModel::setGridColumns,
       onDataSaverChanged = viewModel::setDataSaverMode,
       onAudioModeChanged = viewModel::setAudioMode,
-      onAutoEnterPipChanged = viewModel::setAutoEnterPip,
       onDefaultVideoQualityChanged = viewModel::setDefaultVideoQuality,
-      onDesktopModeChanged = viewModel::setDesktopMode,
       onCloseWhenIdleChanged = viewModel::setCloseWhenIdleInBackground,
       onAdBlockEnabledChanged = viewModel::setAdBlockEnabled,
       onSkipVideoAdsChanged = viewModel::setSkipVideoAds,

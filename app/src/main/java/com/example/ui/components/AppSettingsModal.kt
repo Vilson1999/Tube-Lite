@@ -59,9 +59,7 @@ fun AppSettingsModal(
   onGridColumnsChanged: (Int) -> Unit,
   onDataSaverChanged: (Boolean) -> Unit,
   onAudioModeChanged: (Boolean) -> Unit,
-  onAutoEnterPipChanged: (Boolean) -> Unit,
   onDefaultVideoQualityChanged: (VideoQualityPref) -> Unit,
-  onDesktopModeChanged: (Boolean) -> Unit,
   onCloseWhenIdleChanged: (Boolean) -> Unit,
   onAdBlockEnabledChanged: (Boolean) -> Unit,
   onSkipVideoAdsChanged: (Boolean) -> Unit,
@@ -223,14 +221,6 @@ fun AppSettingsModal(
             )
             if (showEnhancedOptions) {
               SettingsDivider()
-              SettingsSwitchRow(
-                title = stringResource(R.string.setting_auto_enter_pip),
-                subtitle = stringResource(R.string.setting_auto_enter_pip_desc),
-                checked = settings.autoEnterPip,
-                onCheckedChange = onAutoEnterPipChanged,
-                testTag = "setting_auto_enter_pip",
-              )
-              SettingsDivider()
               Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -260,14 +250,6 @@ fun AppSettingsModal(
                 }
               }
             }
-            SettingsDivider()
-            SettingsSwitchRow(
-              title = stringResource(R.string.setting_desktop_mode),
-              subtitle = stringResource(R.string.setting_desktop_mode_desc),
-              checked = settings.desktopMode,
-              onCheckedChange = onDesktopModeChanged,
-              testTag = "setting_desktop_mode",
-            )
             SettingsDivider()
             SettingsSwitchRow(
               title = stringResource(R.string.setting_close_when_idle),

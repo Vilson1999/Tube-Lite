@@ -50,24 +50,46 @@ fun OfflineOverlay(
     if (cm == null) {
       return@DisposableEffect onDispose {}
     }
+    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    val lastAutoRetryAt = java.util.concurrent.atomic.AtomicLong(0L)
+    val triggerDebouncedRetry: () -> Unit = {
+      val now = android.os.SystemClock.elapsedRealtime()
+      val prev = lastAutoRetryAt.get()
+      if (now - prev >= 1500L && lastAutoRetryAt.compareAndSet(prev, now)) {
+        mainHandler.post { latestOnRetry() }
+      }
+    }
+    fun isValidatedOnline(caps: NetworkCapabilities?): Boolean {
+      return caps != null &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
     val callback =
       object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+          val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+          if (isValidatedOnline(caps)) {
+            triggerDebouncedRetry()
+          }
+        }
+
         override fun onCapabilitiesChanged(
           network: Network,
           networkCapabilities: NetworkCapabilities,
         ) {
-          val online =
-            networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-              networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-          if (online) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-              latestOnRetry()
-            }
+          if (isValidatedOnline(networkCapabilities)) {
+            triggerDebouncedRetry()
           }
         }
       }
     runCatching { cm.registerDefaultNetworkCallback(callback) }
+    val activeCaps =
+      runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull()
+    if (isValidatedOnline(activeCaps)) {
+      mainHandler.postDelayed({ triggerDebouncedRetry() }, 600L)
+    }
     onDispose {
+      mainHandler.removeCallbacksAndMessages(null)
       runCatching { cm.unregisterNetworkCallback(callback) }
     }
   }
