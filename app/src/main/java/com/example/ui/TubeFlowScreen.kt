@@ -172,6 +172,11 @@ fun TubeFlowScreen(
       }
     }
   }
+  val stopNavTransition: () -> Unit = {
+    if (navAnimProgress.value < 0.999f) {
+      navScope.launch { navAnimProgress.snapTo(1f) }
+    }
+  }
 
   val updateSlotWebView: (Int, SonTubeWebView?) -> Unit = { slotId, wv ->
     slotWebViews[slotId] = wv
@@ -250,7 +255,7 @@ fun TubeFlowScreen(
     preloadSlotId = null
     browseSlotIdRef.set(nextBrowseId)
     browseSlotId = nextBrowseId
-    triggerNavTransition(-1)
+    stopNavTransition()
     viewModel.enterPopupMode()
   }
 
@@ -295,7 +300,7 @@ fun TubeFlowScreen(
       } ?: state.lastBrowseUrl
     if (promoteBrowseSlotToFullscreen(null)) {
       // Zero-reload instant swap: promoted browse slot already holds the exact YouTube page & scroll position
-      triggerNavTransition(-1)
+      stopNavTransition()
       viewModel.closePopupMode(targetUrl)
     } else {
       runCatching {
@@ -308,7 +313,7 @@ fun TubeFlowScreen(
       browseSlotId = null
       preloadSlotId = null
       browseLoadProgress = 0
-      triggerNavTransition(-1)
+      stopNavTransition()
       viewModel.closePopupMode(targetUrl)
       val wv = webViewRef
       if (wv != null) {
@@ -530,10 +535,14 @@ fun TubeFlowScreen(
             !YouTubeUrlGuard.isAuthUrl(prevUrl) &&
             wv.canGoBack()
         ) {
-          triggerNavTransition(-1)
+          if (YouTubeUrlGuard.isYouTubeHomeUrl(prevUrl)) {
+            stopNavTransition()
+          } else {
+            triggerNavTransition(-1)
+          }
           wv.goBack()
         } else {
-          triggerNavTransition(-1)
+          stopNavTransition()
           wv.loadUrl(homeUrl)
         }
       }
@@ -845,17 +854,7 @@ fun TubeFlowScreen(
                   WebSlotRole.POPUP ->
                     Modifier.fillMaxSize().zIndex(-1f).graphicsLayer { alpha = 0f }
                   WebSlotRole.BROWSE ->
-                    Modifier.fillMaxSize().zIndex(0f).background(barColor).then(
-                      if (isNavAnimating && customFullscreenView == null && !isInPipMode) {
-                        Modifier.graphicsLayer {
-                          val p = navAnimProgress.value
-                          translationX = (1f - p) * navAnimMaxOffsetPx * navAnimDir
-                          alpha = 0.86f + (0.14f * p)
-                        }
-                      } else {
-                        Modifier
-                      },
-                    )
+                    Modifier.fillMaxSize().zIndex(0f).background(barColor)
                   else ->
                     Modifier.fillMaxSize().zIndex(1f).then(
                       if (isNavAnimating && customFullscreenView == null && !isInPipMode) {
