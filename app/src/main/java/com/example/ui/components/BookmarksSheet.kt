@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.BookmarkItem
-import com.example.data.VideoQualityPref
 import com.example.data.WatchHistoryItem
 import java.util.Locale
 
@@ -71,10 +66,6 @@ fun BookmarksSheet(
   onPlayHistory: (WatchHistoryItem) -> Unit = {},
   onRemoveHistory: (String) -> Unit = {},
   onClearHistory: () -> Unit = {},
-  autoEnterPip: Boolean = false,
-  onAutoEnterPipChanged: (Boolean) -> Unit = {},
-  defaultVideoQuality: VideoQualityPref = VideoQualityPref.SD360,
-  onDefaultVideoQualityChanged: (VideoQualityPref) -> Unit = {},
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var selectedTab by remember { mutableIntStateOf(0) }
@@ -92,17 +83,11 @@ fun BookmarksSheet(
       modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
     ) {
       val headerTitle =
-        when (activeTab) {
-          1 -> stringResource(R.string.history_title)
-          2 -> stringResource(R.string.prefs_title)
-          else -> stringResource(R.string.bookmarks_title)
-        }
+        if (activeTab == 1) stringResource(R.string.history_title)
+        else stringResource(R.string.bookmarks_title)
       val headerSubtitle =
-        when (activeTab) {
-          1 -> stringResource(R.string.history_count, watchHistory.size)
-          2 -> stringResource(R.string.prefs_subtitle)
-          else -> stringResource(R.string.bookmarks_count, bookmarks.size)
-        }
+        if (activeTab == 1) stringResource(R.string.history_count, watchHistory.size)
+        else stringResource(R.string.bookmarks_count, bookmarks.size)
       Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -162,37 +147,23 @@ fun BookmarksSheet(
             text = { Text(stringResource(R.string.tab_watch_history)) },
             modifier = Modifier.testTag("tab_watch_history"),
           )
-          Tab(
-            selected = activeTab == 2,
-            onClick = { selectedTab = 2 },
-            text = { Text(stringResource(R.string.tab_player_prefs)) },
-            modifier = Modifier.testTag("tab_player_prefs"),
-          )
         }
       } else {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
       }
 
-      when (activeTab) {
-        1 ->
-          WatchHistoryContent(
-            watchHistory = watchHistory,
-            onPlayHistory = onPlayHistory,
-            onRemoveHistory = onRemoveHistory,
-          )
-        2 ->
-          PlayerPreferencesContent(
-            autoEnterPip = autoEnterPip,
-            onAutoEnterPipChanged = onAutoEnterPipChanged,
-            defaultVideoQuality = defaultVideoQuality,
-            onDefaultVideoQualityChanged = onDefaultVideoQualityChanged,
-          )
-        else ->
-          SavedBookmarksContent(
-            bookmarks = bookmarks,
-            onPlayBookmark = onPlayBookmark,
-            onRemoveBookmark = onRemoveBookmark,
-          )
+      if (activeTab == 1) {
+        WatchHistoryContent(
+          watchHistory = watchHistory,
+          onPlayHistory = onPlayHistory,
+          onRemoveHistory = onRemoveHistory,
+        )
+      } else {
+        SavedBookmarksContent(
+          bookmarks = bookmarks,
+          onPlayBookmark = onPlayBookmark,
+          onRemoveBookmark = onRemoveBookmark,
+        )
       }
     }
   }
@@ -358,74 +329,6 @@ private fun WatchHistoryContent(
             painter = painterResource(R.drawable.ic_delete_outline),
             contentDescription = stringResource(R.string.cd_remove_history),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun PlayerPreferencesContent(
-  autoEnterPip: Boolean,
-  onAutoEnterPipChanged: (Boolean) -> Unit,
-  defaultVideoQuality: VideoQualityPref,
-  onDefaultVideoQualityChanged: (VideoQualityPref) -> Unit,
-) {
-  Column(
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-  ) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .clickable { onAutoEnterPipChanged(!autoEnterPip) }
-          .padding(vertical = 4.dp)
-          .testTag("pref_auto_enter_pip_row"),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-        Text(
-          text = stringResource(R.string.setting_auto_enter_pip),
-          style = MaterialTheme.typography.bodyLarge,
-          fontWeight = FontWeight.Medium,
-        )
-        Text(
-          text = stringResource(R.string.setting_auto_enter_pip_desc),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-      Switch(
-        checked = autoEnterPip,
-        onCheckedChange = onAutoEnterPipChanged,
-        modifier = Modifier.testTag("pref_auto_enter_pip_switch"),
-      )
-    }
-
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(
-        text = stringResource(R.string.setting_default_quality),
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-      )
-      Text(
-        text = stringResource(R.string.setting_default_quality_desc),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        VideoQualityPref.entries.forEach { pref ->
-          FilterChip(
-            selected = defaultVideoQuality == pref,
-            onClick = { onDefaultVideoQualityChanged(pref) },
-            label = { Text(pref.label) },
-            modifier = Modifier.testTag("pref_quality_${pref.name.lowercase(Locale.ROOT)}"),
           )
         }
       }

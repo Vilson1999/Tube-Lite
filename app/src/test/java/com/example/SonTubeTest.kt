@@ -654,14 +654,56 @@ class SonTubeTest {
   }
 
   @Test
-  fun `data saver adds topbar icon before search, caps watch quality, and skips thumbnail upgrades`() {
+  fun `topbar puts bookmarks before search, settings after search, hides while searching, and drops datasaver icon`() {
     val cfgJson = YouTubeAdBlocker.buildConfigJson(AppSettings(dataSaverMode = true), effectiveDarkTheme = true)
     assertTrue("Config JSON must include dataSaver flag", cfgJson.contains("\"dataSaver\":true"))
 
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(dataSaverMode = true), effectiveDarkTheme = true)
-    assertTrue("Core script must define topbar Data Saver and Bookmarks buttons", coreJs.contains("st-topbar-datasaver") && coreJs.contains("st-topbar-bookmarks"))
-    assertTrue("Core script must insert topbar actions before Search anchor", coreJs.contains("findSearchAnchorInTopbar") && coreJs.contains("insertBefore(wrap, searchAnchor)"))
+    assertFalse("Topbar must not show Data Saver icon", coreJs.contains("st-topbar-datasaver"))
+    assertTrue("Core script must define topbar Bookmarks and Settings buttons", coreJs.contains("st-topbar-bookmarks") && coreJs.contains("st-topbar-settings"))
+    assertTrue("Core script must insert Bookmarks before Search anchor", coreJs.contains("insertBefore(wrap, searchAnchor)"))
+    assertTrue("Core script must insert Settings after Search anchor", coreJs.contains("insertBefore(setBtn, searchAnchor.nextSibling)"))
+    assertTrue("Core script must hide Bookmarks and Settings while searching or typing", coreJs.contains("html.st-searching #st-topbar-actions,html.st-searching #st-topbar-bookmarks,html.st-searching #st-topbar-settings") && coreJs.contains("function isSearchingOrTyping()") && coreJs.contains("function syncSearchingState()"))
+    assertTrue("Core script must call TubeFlowBridge.onOpenSettings", coreJs.contains("window.TubeFlowBridge.onOpenSettings"))
     assertTrue("Core script must hide feed preview videos under data saver", coreJs.contains("data-st-data-saver"))
+
+    var settingsOpened = 0
+    val allowedBridge = com.example.webview.TubeFlowJsBridge(
+      onThemeDetected = { _, _ -> },
+      onAdBlockedCount = {},
+      onPlaybackChanged = { _, _, _ -> },
+      onAudioModeToggled = {},
+      onBPlayToggled = {},
+      onMediaInfo = { _, _, _ -> },
+      onSettingsOpenRequested = { settingsOpened += 1 },
+      isBridgeAllowed = { true },
+    )
+    allowedBridge.onOpenSettings()
+    assertEquals(1, settingsOpened)
+
+    val blockedBridge = com.example.webview.TubeFlowJsBridge(
+      onThemeDetected = { _, _ -> },
+      onAdBlockedCount = {},
+      onPlaybackChanged = { _, _, _ -> },
+      onAudioModeToggled = {},
+      onBPlayToggled = {},
+      onMediaInfo = { _, _, _ -> },
+      onSettingsOpenRequested = { settingsOpened += 1 },
+      isBridgeAllowed = { false },
+    )
+    blockedBridge.onOpenSettings()
+    assertEquals(1, settingsOpened)
+
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = TubeFlowViewModel(app)
+    vm.openBookmarks()
+    assertTrue(vm.uiState.value.showBookmarksSheet)
+    assertFalse(vm.uiState.value.showSettingsSheet)
+    vm.openSettings()
+    assertTrue(vm.uiState.value.showSettingsSheet)
+    assertFalse(vm.uiState.value.showBookmarksSheet)
+    vm.closeSettings()
+    assertFalse(vm.uiState.value.showSettingsSheet)
 
     val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true)
     assertTrue("Watch script must support Data Saver quality cap", watchJs.contains("window.__stDataSaver") && watchJs.contains("'medium'"))
@@ -728,6 +770,13 @@ class SonTubeTest {
     assertFalse(
       "SettingsSheet.kt must be deleted",
       java.io.File("src/main/java/com/example/ui/components/SettingsSheet.kt").exists(),
+    )
+    assertTrue(
+      "AppSettingsModal.kt must exist",
+      listOf(
+        java.io.File("src/main/java/com/example/ui/components/AppSettingsModal.kt"),
+        java.io.File("app/src/main/java/com/example/ui/components/AppSettingsModal.kt"),
+      ).any { it.exists() },
     )
     assertEquals("Watch Later", context.getString(R.string.bookmarks_title))
     assertEquals("Watch Later", context.getString(R.string.shortcut_bookmarks_short))
@@ -909,8 +958,8 @@ class SonTubeTest {
     assertFalse("Watch script must never use innerHTML", watchJs.contains(".innerHTML"))
 
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(dataSaverMode = true), effectiveDarkTheme = true)
-    assertTrue("Data Saver icon must use up-and-down arrows inside ring", coreJs.contains("M8.75 6.5L6.4 9.5") && coreJs.contains("M15.25 17.5l2.35-3"))
-    assertFalse("Data Saver icon must not retain old plus-in-circle path", coreJs.contains("M11 2v2.07A8 8 0 0 0 4.07 11"))
+    assertFalse("Data Saver icon must be removed from topbar", coreJs.contains("M8.75 6.5L6.4 9.5") || coreJs.contains("st-topbar-datasaver"))
+    assertTrue("Settings icon must use gear path in topbar", coreJs.contains("st-topbar-settings") && coreJs.contains("PATH_SETTINGS"))
 
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     val vm = TubeFlowViewModel(app)

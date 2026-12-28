@@ -1110,7 +1110,7 @@
         var mut = mutations[mi];
         if (!mut.addedNodes || mut.addedNodes.length === 0) continue;
         var tgt = mut.target;
-        if (tgt && tgt.closest && (tgt.closest('#movie_player, .html5-video-player') || tgt.closest('#st-audio-overlay, #st-player-loader, #st-topbar-actions, ytm-comments-section-renderer, ytd-comments'))) continue;
+        if (tgt && tgt.closest && (tgt.closest('#movie_player, .html5-video-player') || tgt.closest('#st-audio-overlay, #st-player-loader, #st-topbar-actions, #st-topbar-settings, ytm-comments-section-renderer, ytd-comments'))) continue;
         for (var ai = 0; ai < mutations[mi].addedNodes.length; ai++) {
           if (mutations[mi].addedNodes[ai] && mutations[mi].addedNodes[ai].nodeType === 1) {
             hasRelevantAdded = true;

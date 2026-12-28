@@ -92,6 +92,7 @@ fun SonTubeSlotWebView(
   onDataSaverToggled: (Boolean) -> Unit = {},
   onBookmarkToggled: (String, String, String, String) -> Unit = { _, _, _, _ -> },
   onOpenBookmarksRequested: () -> Unit = {},
+  onOpenSettingsRequested: () -> Unit = {},
   onEnterPipRequested: () -> Unit = {},
 ) {
   val latestSettingsRef = rememberUpdatedState(settings)
@@ -182,6 +183,9 @@ fun SonTubeSlotWebView(
               },
               onBookmarksOpenRequested = {
                 post { onOpenBookmarksRequested() }
+              },
+              onSettingsOpenRequested = {
+                post { onOpenSettingsRequested() }
               },
               onEnterPip = {
                 if (isMediaSlot(slotId)) post { onEnterPipRequested() }

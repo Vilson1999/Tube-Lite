@@ -718,7 +718,7 @@
         for (var i = 0; i < controls.length; i++) {
           var el = controls[i];
           if (!el || el.getAttribute('data-st-open-app') === '1') continue;
-          if (el.closest && el.closest('#st-topbar-actions')) continue;
+          if (el.closest && el.closest('#st-topbar-actions, #st-topbar-settings')) continue;
           var href = (el.getAttribute('href') || '').toLowerCase();
           var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
           var aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();

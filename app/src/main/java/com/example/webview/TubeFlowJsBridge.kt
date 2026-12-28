@@ -13,6 +13,7 @@ class TubeFlowJsBridge(
   private val onDataSaverToggled: (enabled: Boolean) -> Unit = {},
   private val onBookmarkToggle: (videoId: String, title: String, url: String, thumbUrl: String) -> Unit = { _, _, _, _ -> },
   private val onBookmarksOpenRequested: () -> Unit = {},
+  private val onSettingsOpenRequested: () -> Unit = {},
   private val onEnterPip: () -> Unit = {},
   private val isBridgeAllowed: () -> Boolean = { true },
 ) {
@@ -72,6 +73,12 @@ class TubeFlowJsBridge(
   fun onOpenBookmarks() {
     if (!isBridgeAllowed()) return
     onBookmarksOpenRequested()
+  }
+
+  @JavascriptInterface
+  fun onOpenSettings() {
+    if (!isBridgeAllowed()) return
+    onSettingsOpenRequested()
   }
 
   @JavascriptInterface

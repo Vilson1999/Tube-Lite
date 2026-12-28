@@ -84,6 +84,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.adblock.YouTubeAdBlocker
 import com.example.data.AppSettings
+import com.example.ui.components.AppSettingsModal
 import com.example.ui.components.BookmarksSheet
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.SonTubeSlotWebView
@@ -549,6 +550,7 @@ fun TubeFlowScreen(
     }
 
     when {
+      state.showSettingsSheet -> viewModel.closeSettings()
       state.showBookmarksSheet -> viewModel.closeBookmarks()
       customFullscreenView != null -> {
         customViewCallback?.onCustomViewHidden()
@@ -912,6 +914,7 @@ fun TubeFlowScreen(
                   onDataSaverToggled = viewModel::setDataSaverFromWeb,
                   onBookmarkToggled = viewModel::toggleBookmark,
                   onOpenBookmarksRequested = viewModel::openBookmarks,
+                  onOpenSettingsRequested = viewModel::openSettings,
                   onEnterPipRequested = onEnterPipRequested,
                   onShowCustomView = { fsView, callback ->
                     if (customFullscreenView != null) {
@@ -1071,10 +1074,37 @@ fun TubeFlowScreen(
       onPlayHistory = viewModel::playHistoryItem,
       onRemoveHistory = viewModel::removeHistoryItem,
       onClearHistory = viewModel::clearWatchHistory,
-      autoEnterPip = state.settings.autoEnterPip,
+    )
+  }
+
+  if (state.showSettingsSheet) {
+    AppSettingsModal(
+      settings = state.settings,
+      sessionAdsBlocked = state.sessionAdsBlocked,
+      isSignedInToYouTube = state.isSignedInToYouTube,
+      onDismiss = viewModel::closeSettings,
+      onThemeModeChanged = viewModel::setThemeMode,
+      onSyncSystemBarsChanged = viewModel::setSyncSystemBars,
+      onBigScreenModeChanged = viewModel::setBigScreenMode,
+      onDataSaverChanged = viewModel::setDataSaverMode,
+      onAudioModeChanged = viewModel::setAudioMode,
       onAutoEnterPipChanged = viewModel::setAutoEnterPip,
-      defaultVideoQuality = state.settings.defaultVideoQuality,
       onDefaultVideoQualityChanged = viewModel::setDefaultVideoQuality,
+      onDesktopModeChanged = viewModel::setDesktopMode,
+      onCloseWhenIdleChanged = viewModel::setCloseWhenIdleInBackground,
+      onAdBlockEnabledChanged = viewModel::setAdBlockEnabled,
+      onSkipVideoAdsChanged = viewModel::setSkipVideoAds,
+      onHideCosmeticAdsChanged = viewModel::setHideCosmeticAds,
+      onBlockShortsAdsChanged = viewModel::setBlockShortsAds,
+      onResetAdStats = viewModel::resetAdStats,
+      onSaveOnExitChanged = viewModel::setSaveOnExit,
+      onAutoCleanCacheChanged = viewModel::setAutoCleanCache,
+      onStrictYouTubeLockChanged = viewModel::setStrictYouTubeLock,
+      onClearCache = viewModel::requestClearCache,
+      onClearCookies = viewModel::requestClearCookies,
+      onSignIn = { viewModel.requestYouTubeSignIn() },
+      onSignOut = viewModel::requestSignOutYouTube,
+      showEnhancedOptions = BuildConfig.IS_W_BASE,
     )
   }
 }

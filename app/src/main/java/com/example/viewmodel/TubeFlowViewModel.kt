@@ -73,6 +73,7 @@ data class TubeFlowUiState(
   val bookmarks: List<BookmarkItem> = emptyList(),
   val watchHistory: List<WatchHistoryItem> = emptyList(),
   val showBookmarksSheet: Boolean = false,
+  val showSettingsSheet: Boolean = false,
   val isSignedInToYouTube: Boolean = false,
   val noticeMessageResId: Int? = null,
 )
@@ -170,13 +171,13 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     val state = _uiState.value
     val targetEmail = (emailOverride ?: state.settings.savedAccountEmail).trim().ifEmpty { null }
     val signInUrl = YouTubeUrlGuard.buildYouTubeSignInUrl(targetEmail, state.settings.desktopMode)
-    _uiState.update { it.copy(hasError = false) }
+    _uiState.update { it.copy(hasError = false, showSettingsSheet = false) }
     _webCommands.tryEmit(WebCommand.LoadUrl(signInUrl))
   }
 
   fun requestSignOutYouTube() {
     persistSettings { it.copy(savedAccountEmail = "") }
-    _uiState.update { it.copy(isSignedInToYouTube = false) }
+    _uiState.update { it.copy(isSignedInToYouTube = false, showSettingsSheet = false) }
     _webCommands.tryEmit(WebCommand.ClearCookies)
     showNotice(R.string.account_signed_out_notice)
   }
@@ -201,11 +202,19 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun openBookmarks() {
-    _uiState.update { it.copy(showBookmarksSheet = true) }
+    _uiState.update { it.copy(showBookmarksSheet = true, showSettingsSheet = false) }
   }
 
   fun closeBookmarks() {
     _uiState.update { it.copy(showBookmarksSheet = false) }
+  }
+
+  fun openSettings() {
+    _uiState.update { it.copy(showSettingsSheet = true, showBookmarksSheet = false) }
+  }
+
+  fun closeSettings() {
+    _uiState.update { it.copy(showSettingsSheet = false) }
   }
 
   fun toggleBookmark(videoId: String, title: String, url: String, thumbUrl: String) {
@@ -695,11 +704,11 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   fun enterPopupMode() {
     val state = _uiState.value
     if (state.isPopupMode || isShortsUrl(state.currentUrl)) return
-    _uiState.update { it.copy(isPopupMode = true, showBookmarksSheet = false) }
+    _uiState.update { it.copy(isPopupMode = true, showBookmarksSheet = false, showSettingsSheet = false) }
   }
 
   fun expandPopupToFullscreen() {
-    _uiState.update { it.copy(isPopupMode = false, showBookmarksSheet = false) }
+    _uiState.update { it.copy(isPopupMode = false, showBookmarksSheet = false, showSettingsSheet = false) }
   }
 
   fun closePopupMode(targetBrowseUrl: String? = null) {

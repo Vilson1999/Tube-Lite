@@ -62,14 +62,12 @@
     <!-- Normal SonTube Library / History / Player Preferences -->
     <string name="tab_watch_later">Saved</string>
     <string name="tab_watch_history">History</string>
-    <string name="tab_player_prefs">Player</string>
     <string name="history_title">Watch History</string>
     <string name="history_count">%1$d watched</string>
     <string name="history_empty_title">No watch history yet</string>
     <string name="history_empty_desc">Videos you watch appear here so you can resume right where you left off.</string>
     <string name="history_cleared_notice">Watch history cleared</string>
     <string name="cd_remove_history">Remove from history</string>
-    <string name="prefs_title">Player Preferences</string>
     <string name="prefs_subtitle">Saved automatically for this device</string>
     <string name="setting_auto_enter_pip">Auto-enter PiP on Home</string>
     <string name="setting_auto_enter_pip_desc">Switch playing videos to Picture-in-Picture when leaving the app (otherwise keep background audio)</string>
@@ -77,4 +75,50 @@
     <string name="setting_default_quality_desc">Preferred playback resolution when Music Mode and Data Saver are off</string>
     <string name="gesture_brightness">Brightness %1$d%%</string>
     <string name="gesture_volume">Volume %1$d%%</string>
+
+    <!-- Settings Modal Sheet -->
+    <string name="settings_title">Settings</string>
+    <string name="cd_close_settings">Close Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_playback">Playback</string>
+    <string name="settings_section_adblock">Ad Blocker</string>
+    <string name="settings_section_privacy">Data &amp; Privacy</string>
+    <string name="settings_section_account">Account</string>
+    <string name="setting_theme">Theme</string>
+    <string name="setting_theme_auto">Auto</string>
+    <string name="setting_theme_light">Light</string>
+    <string name="setting_theme_dark">Dark</string>
+    <string name="setting_sync_system_bars">Sync system bars</string>
+    <string name="setting_sync_system_bars_desc">Match status and navigation bar colors to YouTube</string>
+    <string name="setting_big_screen_grid">Big Screen Grid</string>
+    <string name="setting_big_screen_grid_desc">Keep compact multi-column video cards and smooth Shorts rows</string>
+    <string name="setting_data_saver">Data Saver</string>
+    <string name="setting_data_saver_desc">Cap video at 360p, pause feed previews, and use lighter thumbnails</string>
+    <string name="setting_audio_mode_desc">Play audio only and save mobile data while listening</string>
+    <string name="setting_desktop_mode">Desktop Mode</string>
+    <string name="setting_desktop_mode_desc">Load the full desktop version of YouTube</string>
+    <string name="setting_close_when_idle">Close when idle in background</string>
+    <string name="setting_close_when_idle_desc">Suspend idle background pages when nothing is playing</string>
+    <string name="setting_adblock_master">Enable Ad Blocker</string>
+    <string name="setting_adblock_master_desc">Block ad requests, banners, and video interruptions</string>
+    <string name="setting_skip_video_ads">Skip video ads</string>
+    <string name="setting_skip_video_ads_desc">Fast-forward and click skip buttons automatically</string>
+    <string name="setting_hide_cosmetic_ads">Hide cosmetic ads</string>
+    <string name="setting_hide_cosmetic_ads_desc">Remove sponsored cards, banners, and upsell dialogs</string>
+    <string name="setting_block_shorts_ads">Block Shorts ads</string>
+    <string name="setting_block_shorts_ads_desc">Automatically skip sponsored items in Shorts</string>
+    <string name="ad_stats_summary">%1$d ads blocked total (%2$d this session)</string>
+    <string name="action_reset_stats">Reset</string>
+    <string name="setting_save_on_exit">Save state on exit</string>
+    <string name="setting_save_on_exit_desc">Preserve preferences and last page when leaving the app</string>
+    <string name="setting_auto_clean_cache">Auto clean cache</string>
+    <string name="setting_auto_clean_cache_desc">Trim disposable temp files without touching logins or settings</string>
+    <string name="setting_strict_yt_lock">Strict YouTube lock</string>
+    <string name="setting_strict_yt_lock_desc">Keep navigation restricted to YouTube domains</string>
+    <string name="action_clear_cache">Clear Cache</string>
+    <string name="action_clear_cookies">Clear Cookies</string>
+    <string name="account_status_signed_in">Signed in to YouTube</string>
+    <string name="account_status_signed_out">Not signed in</string>
+    <string name="action_sign_in_youtube">Sign in to YouTube</string>
+    <string name="action_sign_out_youtube">Sign out</string>
 </resources>
