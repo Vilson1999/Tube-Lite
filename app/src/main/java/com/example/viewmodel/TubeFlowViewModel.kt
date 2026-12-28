@@ -685,7 +685,7 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
 
   fun isShortsUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
-    return url.contains("/shorts/") || url.endsWith("/shorts")
+    return url.contains("/shorts/") || url.endsWith("/shorts") || url.contains("/shorts?")
   }
 
   fun isMediaPageUrl(url: String?): Boolean {

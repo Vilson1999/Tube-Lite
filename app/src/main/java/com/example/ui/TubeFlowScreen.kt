@@ -433,14 +433,25 @@ fun TubeFlowScreen(
 
   // Match status (notification) bar to YouTube's actual topbar color (especially on player screen),
   // while keeping nav bar & WebView base backgrounds synced to the active page theme.
+  val isShortsScreen = !state.isPopupMode && viewModel.isShortsUrl(state.currentUrl)
   val baseThemeColor =
     if (effectiveDarkTheme) Color(0xFF0F0F0F) else Color(0xFFFFFFFF)
   val useSyncedTopBar =
     state.settings.syncSystemBars && state.hasWebThemeReported && !state.isPopupMode
-  val statusBarColor = if (useSyncedTopBar) state.pageColor else baseThemeColor
-  val lightStatusBarIcons = if (useSyncedTopBar) !state.pageIsDark else !effectiveDarkTheme
-  val barColor = baseThemeColor
-  val lightNavBarIcons = !effectiveDarkTheme
+  val statusBarColor =
+    when {
+      isShortsScreen -> Color.Black
+      useSyncedTopBar -> state.pageColor
+      else -> baseThemeColor
+    }
+  val lightStatusBarIcons =
+    when {
+      isShortsScreen -> false
+      useSyncedTopBar -> !state.pageIsDark
+      else -> !effectiveDarkTheme
+    }
+  val barColor = if (isShortsScreen) Color(0xFF0F0F0F) else baseThemeColor
+  val lightNavBarIcons = if (isShortsScreen) false else !effectiveDarkTheme
 
   // Dynamically sync status (notification) bar & navigation bar colors only when target values actually change (avoid Binder/repaint flicker)
   var lastStatusBarIcons by remember { mutableStateOf<Boolean?>(null) }

@@ -611,6 +611,39 @@ class SonTubeTest {
   }
 
   @Test
+  fun `shorts hides topbar and darkens bottom bar and system nav bar on both variants`() {
+    val coreLite = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(dataSaverMode = true), effectiveDarkTheme = false, includeLiteCss = true)
+    val coreFull = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(dataSaverMode = false), effectiveDarkTheme = false, includeLiteCss = false)
+    for (script in listOf(coreLite, coreFull)) {
+      assertTrue("Must hide Shorts topbar and custom icons", script.contains("html[data-st-hide-shorts-topbar=\"1\"] ytm-mobile-topbar-renderer") && script.contains("#st-topbar-settings"))
+      assertTrue("Must force dark bottom pivot bar on Shorts even in light mode", script.contains("html[data-st-theme=\"light\"][data-st-hide-shorts-topbar=\"1\"] ytm-pivot-bar-renderer"))
+      assertTrue("Must skip/remove custom topbar actions on Shorts", script.contains("if (isWatchTopbarHiddenPath() || isShortsPath())"))
+      assertTrue("Must report black topbar hex on Shorts", script.contains("if (isShortsPath()) return '#000000';"))
+      assertTrue("Must keep bottom bar instant sync dark on Shorts", script.contains("var useDark = wantDark || isShortsPath();"))
+      assertFalse("Must never use innerHTML", script.contains(".innerHTML"))
+    }
+
+    val screenFile =
+      listOf(
+        java.io.File("src/main/java/com/example/ui/TubeFlowScreen.kt"),
+        java.io.File("app/src/main/java/com/example/ui/TubeFlowScreen.kt"),
+      ).firstOrNull { it.isFile }
+    assertNotNull("TubeFlowScreen.kt must exist", screenFile)
+    val screenSrc = screenFile!!.readText()
+    assertTrue("TubeFlowScreen must detect Shorts screen", screenSrc.contains("val isShortsScreen = !state.isPopupMode && viewModel.isShortsUrl(state.currentUrl)"))
+    assertTrue("TubeFlowScreen must darken nav bar on Shorts", screenSrc.contains("val barColor = if (isShortsScreen) Color(0xFF0F0F0F) else baseThemeColor"))
+    assertTrue("TubeFlowScreen must use light nav bar icons on Shorts", screenSrc.contains("val lightNavBarIcons = if (isShortsScreen) false else !effectiveDarkTheme"))
+    assertTrue("TubeFlowScreen must use black status bar on Shorts", screenSrc.contains("isShortsScreen -> Color.Black"))
+
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = TubeFlowViewModel(app)
+    assertTrue(vm.isShortsUrl("https://m.youtube.com/shorts/abc123"))
+    assertTrue(vm.isShortsUrl("https://m.youtube.com/shorts"))
+    assertTrue(vm.isShortsUrl("https://m.youtube.com/shorts?feature=share"))
+    assertFalse(vm.isShortsUrl("https://m.youtube.com/watch?v=abc123"))
+  }
+
+  @Test
   fun `video startup avoids play spam, layout thrash, duplicate timers, and premature thumbnail upgrades`() {
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(bigScreenMode = true), effectiveDarkTheme = true)
     val firstBurstIdx = coreJs.indexOf("function startFastAdBurst()")
