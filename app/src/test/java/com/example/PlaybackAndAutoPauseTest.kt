@@ -116,9 +116,18 @@ class PlaybackAndAutoPauseTest {
     val screenSrc = readProjectFile("src/main/java/com/example/ui/TubeFlowScreen.kt")
 
     assertTrue("PiP enter must set __stInPip=true", pipOn.contains("window.__stInPip=true"))
-    assertTrue("PiP enter must guard pause/visibilitychange/resize", pipOn.contains("'pause'") && pipOn.contains("'visibilitychange'") && pipOn.contains("'resize'"))
+    assertTrue("PiP enter must guard pause/visibilitychange", pipOn.contains("'pause'") && pipOn.contains("'visibilitychange'"))
+    assertFalse("PiP enter must NOT re-arm resume timers on resize", pipOn.contains("addEventListener('resize'"))
+    assertTrue("PiP enter must bound retries within an entry window", pipOn.contains("__stPipMaxResumes") && pipOn.contains("__stPipEnteredAt") && pipOn.contains("canAttemptPipResume"))
     assertTrue("PiP enter must respect __stUserPaused and __stFocusPaused", pipOn.contains("if(window.__stUserPaused||window.__stFocusPaused)shouldResume=false"))
     assertTrue("PiP exit must clear __stInPip and __stPopupWasPlaying", pipOff.contains("window.__stInPip=false") && pipOff.contains("window.__stPopupWasPlaying=false"))
+    assertFalse("Auto-enter PiP must default to disabled", AppSettings().autoEnterPip)
+
+    val watchPauseGuard =
+      WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = false)
+        .substringAfter("document.addEventListener('pause'")
+        .substringBefore("document.addEventListener('timeupdate'")
+    assertTrue("Watch pause guard must yield to bounded PiP guard during __stInPip", watchPauseGuard.contains("if (window.__stInPip) return;"))
 
     // Core visibility shield must include __stMiniAudio, __stInPip, and __stInPopup
     val coreKeepAlive = coreJs.substringAfter("function shouldKeepAlive()").substringBefore("Object.defineProperty(document, 'hidden'")
@@ -128,6 +137,7 @@ class PlaybackAndAutoPauseTest {
 
     // Native lifecycle guards
     assertTrue("MainActivity.onStop must skip suspending during armed auto-enter PiP", mainSrc.contains("autoEnterPipArmed == true") && mainSrc.contains("wasRecentlyPlaying()"))
+    assertTrue("MainActivity must debounce PiP RemoteAction icon flips", mainSrc.contains("PIP_STATE_DEBOUNCE_MS"))
     assertTrue("TubeFlowScreen must guard background effect during PiP transition", screenSrc.contains("pipTransitionGuard"))
 
     // Aspect ratio clamping sanity checks

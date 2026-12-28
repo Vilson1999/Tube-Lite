@@ -273,7 +273,7 @@ object YouTubeAdBlocker {
     settings: AppSettings,
     effectiveDarkTheme: Boolean,
     includeLiteCss: Boolean = !BuildConfig.IS_W_BASE,
-    enablePip: Boolean = BuildConfig.IS_W_BASE,
+    enablePip: Boolean = false,
   ): String {
     val cfg = buildConfigJson(settings, effectiveDarkTheme, isLite = includeLiteCss)
     val coreJs =

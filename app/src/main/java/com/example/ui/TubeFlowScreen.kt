@@ -1014,6 +1014,7 @@ fun TubeFlowScreen(
             durationSec = state.mediaDurationSec,
             isDarkTheme = effectiveDarkTheme,
             useThumbnailBackdrop = BuildConfig.IS_W_BASE,
+            useThumbnailColor = !BuildConfig.IS_W_BASE,
             onOpenPlayingScreen = expandPopupToPortraitFullscreen,
             onTogglePlayPause = {
               webViewRef?.evaluateJavascript(WatchModeScripts.buildMediaActionScript("toggle"), null)

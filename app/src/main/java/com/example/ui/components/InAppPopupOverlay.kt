@@ -98,10 +98,30 @@ private fun getOrBuildMiniPlayerBackdrop(cacheKey: String, source: Bitmap): Mini
   return built
 }
 
+private const val MAX_CACHED_COLORS = 4
+private val colorCacheLock = Any()
+private val colorCache =
+  object : LinkedHashMap<String, Color>(MAX_CACHED_COLORS, 0.75f, true) {
+    override fun removeEldestEntry(
+      eldest: MutableMap.MutableEntry<String, Color>?,
+    ): Boolean = size > MAX_CACHED_COLORS
+  }
+
+private fun getOrExtractThumbnailColor(cacheKey: String, source: Bitmap): Color {
+  synchronized(colorCacheLock) {
+    colorCache[cacheKey]?.let { return it }
+  }
+  val extracted = extractThumbnailColor(source)
+  synchronized(colorCacheLock) {
+    colorCache[cacheKey] = extracted
+  }
+  return extracted
+}
+
 /**
  * Classic full-width 56.dp bottom Mini Audio Player Bar:
  * - Normal SonTube (`useThumbnailBackdrop = true`): blurred video thumbnail + color-matched gradient
- * - SonTube Lite (`useThumbnailBackdrop = false`): clean solid background with zero blur overhead
+ * - SonTube Lite (`useThumbnailColor = true`, `useThumbnailBackdrop = false`): solid thumbnail-matched color with zero blur overhead
  * - Left: rounded 16:10 thumbnail
  * - Center (starts after thumbnail): single-line title with sleek progress bar below
  * - Right: Play/Pause and Next buttons (48.dp touch targets)
@@ -122,6 +142,7 @@ fun MiniPlayerBar(
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
   useThumbnailBackdrop: Boolean = BuildConfig.IS_W_BASE,
+  useThumbnailColor: Boolean = !BuildConfig.IS_W_BASE,
 ) {
   val density = LocalDensity.current
   val dismissThresholdPx = with(density) { 96.dp.toPx() }
@@ -157,6 +178,24 @@ fun MiniPlayerBar(
         }
     }
 
+  // Lightweight dominant color extraction strictly for SonTube Lite (no blur, no extra layer)
+  val liteThumbColor by
+    produceState<Color?>(
+      initialValue = null,
+      key1 = useThumbnailColor && !useThumbnailBackdrop,
+      key2 = thumbUrl,
+      key3 = thumbBitmap,
+    ) {
+      val bmp = thumbBitmap
+      value =
+        if (useThumbnailColor && !useThumbnailBackdrop && bmp != null && !bmp.isRecycled) {
+          val cacheKey = thumbUrl.ifBlank { "${bmp.width}x${bmp.height}:${bmp.hashCode()}" }
+          withContext(Dispatchers.Default) { getOrExtractThumbnailColor(cacheKey, bmp) }
+        } else {
+          null
+        }
+    }
+
   val progress =
     if (durationSec > 0f && positionSec >= 0f) {
       (positionSec / durationSec).coerceIn(0f, 1f)
@@ -166,6 +205,13 @@ fun MiniPlayerBar(
 
   val barBg = if (isDarkTheme) Color(0xFF0F0F0F) else Color(0xFFFFFFFF)
   val hasBackdrop = useThumbnailBackdrop && backdrop != null
+  val hasSolidThumbColor = !useThumbnailBackdrop && useThumbnailColor && liteThumbColor != null
+  val animatedLiteColor by
+    animateColorAsState(
+      targetValue = liteThumbColor?.let { tintForTheme(it, isDarkTheme) } ?: barBg,
+      animationSpec = tween(durationMillis = 300),
+      label = "mini_player_lite_bg",
+    )
   val rawStartColor = backdrop?.startColor ?: barBg
   val rawEndColor = backdrop?.endColor ?: barBg
   val animatedStartColor by
@@ -181,22 +227,38 @@ fun MiniPlayerBar(
       label = "mini_player_grad_end",
     )
 
+  val solidLiteSurface =
+    (if (!useThumbnailBackdrop && useThumbnailColor) animatedLiteColor else barBg).copy(alpha = 1f)
   val borderColor =
-    if (hasBackdrop) {
-      if (isDarkTheme) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f)
-    } else {
-      if (isDarkTheme) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
+    when {
+      hasSolidThumbColor ->
+        if (isDarkTheme) blendOpaque(solidLiteSurface, Color.White, 0.20f)
+        else blendOpaque(solidLiteSurface, Color.Black, 0.14f)
+      hasBackdrop ->
+        if (isDarkTheme) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f)
+      else ->
+        if (isDarkTheme) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f)
     }
   val titleColor = if (isDarkTheme) Color.White else Color(0xFF111216)
   val iconTint = if (isDarkTheme) Color.White else Color(0xFF111216)
   val trackBg =
-    if (isDarkTheme) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.16f)
-  val fillColor = MaterialTheme.colorScheme.primary
+    if (hasSolidThumbColor) {
+      if (isDarkTheme) blendOpaque(solidLiteSurface, Color.White, 0.26f)
+      else blendOpaque(solidLiteSurface, Color.Black, 0.16f)
+    } else {
+      if (isDarkTheme) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.16f)
+    }
+  val fillColor =
+    if (hasSolidThumbColor) {
+      if (isDarkTheme) Color.White else Color(0xFF111216)
+    } else {
+      MaterialTheme.colorScheme.primary
+    }
   val openDesc = stringResource(R.string.cd_mini_player_open)
   val displayTitle = title.ifBlank { stringResource(R.string.mini_player_untitled) }
 
   Surface(
-    color = barBg,
+    color = solidLiteSurface,
     shape = RectangleShape,
     tonalElevation = 0.dp,
     shadowElevation = 4.dp,
@@ -400,7 +462,17 @@ fun MiniPlayerBar(
   }
 }
 
-private fun tintForTheme(raw: Color, isDarkTheme: Boolean): Color {
+private fun blendOpaque(base: Color, overlay: Color, ratio: Float): Color {
+  val inv = 1f - ratio
+  return Color(
+    red = (base.red * inv + overlay.red * ratio).coerceIn(0f, 1f),
+    green = (base.green * inv + overlay.green * ratio).coerceIn(0f, 1f),
+    blue = (base.blue * inv + overlay.blue * ratio).coerceIn(0f, 1f),
+    alpha = 1f,
+  )
+}
+
+internal fun tintForTheme(raw: Color, isDarkTheme: Boolean): Color {
   val hsv = FloatArray(3)
   AndroidColor.colorToHSV(
     AndroidColor.rgb(
@@ -420,6 +492,66 @@ private fun tintForTheme(raw: Color, isDarkTheme: Boolean): Color {
     hsv[1] = hsv[1].coerceAtMost(0.45f).coerceAtLeast(if (hsv[1] > 0.08f) 0.18f else 0f)
     hsv[2] = hsv[2].coerceIn(0.84f, 0.96f)
     Color(AndroidColor.HSVToColor(hsv))
+  }
+}
+
+/**
+ * Ultra-fast solid color extraction for SonTube Lite mini player.
+ * Downsamples to 12x8 (96 px), favors vibrant interior pixels, and falls back to average.
+ * Never mutates or recycles the source bitmap.
+ */
+internal fun extractThumbnailColor(source: Bitmap): Color {
+  val w = 12
+  val h = 8
+  val small = source.scale(w, h, filter = true)
+  val hsv = FloatArray(3)
+  var weightedR = 0f
+  var weightedG = 0f
+  var weightedB = 0f
+  var totalWeight = 0f
+  var avgR = 0L
+  var avgG = 0L
+  var avgB = 0L
+  var avgCount = 0L
+
+  try {
+    for (y in 1 until h - 1) {
+      for (x in 1 until w - 1) {
+        val px = small[x, y]
+        val r = AndroidColor.red(px)
+        val g = AndroidColor.green(px)
+        val b = AndroidColor.blue(px)
+        avgR += r; avgG += g; avgB += b; avgCount++
+        AndroidColor.RGBToHSV(r, g, b, hsv)
+        val sat = hsv[1]
+        val bri = hsv[2]
+        if (sat >= 0.18f && bri in 0.15f..0.95f) {
+          val weight = sat * sat + 0.15f
+          weightedR += r * weight
+          weightedG += g * weight
+          weightedB += b * weight
+          totalWeight += weight
+        }
+      }
+    }
+  } finally {
+    if (small !== source && !small.isRecycled) small.recycle()
+  }
+
+  return when {
+    totalWeight > 0f ->
+      Color(
+        red = (weightedR / totalWeight).roundToInt().coerceIn(0, 255),
+        green = (weightedG / totalWeight).roundToInt().coerceIn(0, 255),
+        blue = (weightedB / totalWeight).roundToInt().coerceIn(0, 255),
+      )
+    avgCount > 0L ->
+      Color(
+        red = (avgR / avgCount).toInt(),
+        green = (avgG / avgCount).toInt(),
+        blue = (avgB / avgCount).toInt(),
+      )
+    else -> Color(0xFF1F2430)
   }
 }
 

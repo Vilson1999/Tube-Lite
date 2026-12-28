@@ -985,6 +985,7 @@
         window.__stUserPaused = true;
         window.__stFocusPaused = false;
         window.__stPopupWasPlaying = false;
+        window.__stPipResumeAttempts = 99;
         lastPlayingAt = 0;
         window.__stLastPlayingAt = 0;
         if (window.__stClearResumeGuard) window.__stClearResumeGuard();
@@ -1027,6 +1028,7 @@
           window.__stUserPaused = true;
           window.__stFocusPaused = false;
           window.__stPopupWasPlaying = false;
+          window.__stPipResumeAttempts = 99;
           lastPlayingAt = 0;
           window.__stLastPlayingAt = 0;
           if (window.__stClearResumeGuard) window.__stClearResumeGuard();
@@ -1177,18 +1179,21 @@
   }, true);
   document.addEventListener('pause', function(e) {
     if (!e.target || e.target.tagName !== 'VIDEO') return;
+    // Let the bounded PiP entry guard in buildPopupModeScript own PiP transitions exclusively
+    if (window.__stInPip) return;
     var keepInBg = window.__tfInBg && shouldKeepAliveNow();
-    var keepInPopup = (window.__stInPopup || window.__stInPip || window.__stMiniAudio) && window.__stPopupWasPlaying;
+    var keepInPopup = (window.__stInPopup || window.__stMiniAudio) && window.__stPopupWasPlaying;
     if (!keepInBg && !keepInPopup) return;
-    if (window.__stUserPaused || window.__stFocusPaused || e.target.ended) return;
+    if (window.__stUserPaused || window.__stFocusPaused || e.target.ended || e.target.error) return;
     clearBgGuardTimers();
     var targetVideo = e.target;
-    bgGuardTimers = [100, 320, 720, 1200].map(function(ms) {
+    bgGuardTimers = [160, 520].map(function(ms) {
       return setTimeout(function() {
+        if (window.__stInPip) return;
         var stillBg = window.__tfInBg && shouldKeepAliveNow();
-        var stillPopup = (window.__stInPopup || window.__stInPip || window.__stMiniAudio) && window.__stPopupWasPlaying;
+        var stillPopup = (window.__stInPopup || window.__stMiniAudio) && window.__stPopupWasPlaying;
         if (!stillBg && !stillPopup) return;
-        if (window.__stUserPaused || window.__stFocusPaused || targetVideo.ended) return;
+        if (window.__stUserPaused || window.__stFocusPaused || targetVideo.ended || targetVideo.error) return;
         if (targetVideo.paused) {
           try {
             var p = targetVideo.play();

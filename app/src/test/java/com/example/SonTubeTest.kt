@@ -884,10 +884,22 @@ class SonTubeTest {
       audioIdx in 0 until pipIdx && pipIdx < bmIdx,
     )
 
+    val defaultWatchJs =
+      WatchModeScripts.buildWatchPillsScript(
+        initialAudioMode = false,
+        initialBPlay = true,
+      )
+    assertFalse("Default watch script must omit st-pill-pip", defaultWatchJs.contains("st-pill-pip"))
+    assertFalse("Default watch script must omit onEnterPipRequested", defaultWatchJs.contains("onEnterPipRequested"))
+    assertFalse("Default watch script must omit PATH_PIP", defaultWatchJs.contains("PATH_PIP"))
+    assertFalse("Auto-enter PiP must default to false", AppSettings().autoEnterPip)
+
+    val coreDefault = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true)
     val coreLite = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true, enablePip = false)
     val coreFull = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true, enablePip = true)
+    assertFalse("Default Core script must omit PiP pill", coreDefault.contains("st-pill-pip"))
     assertFalse("Core Lite script must omit PiP pill", coreLite.contains("st-pill-pip"))
-    assertTrue("Core Normal SonTube script must include PiP pill", coreFull.contains("st-pill-pip"))
+    assertTrue("Core Normal SonTube script must include PiP pill when explicitly enabled", coreFull.contains("st-pill-pip"))
 
     var pipRequested = false
     val bridge =
@@ -1022,6 +1034,7 @@ class SonTubeTest {
     val screenSrc = screenFile!!.readText()
     assertFalse("Preload slot must stay warm when Data Saver is ON to avoid reloading YouTube on Back", screenSrc.contains("!state.settings.dataSaverMode &&"))
     assertTrue("MiniPlayerBar backdrop must be gated to normal SonTube only", screenSrc.contains("useThumbnailBackdrop = BuildConfig.IS_W_BASE"))
+    assertTrue("MiniPlayerBar solid thumbnail color must be gated to SonTube Lite only", screenSrc.contains("useThumbnailColor = !BuildConfig.IS_W_BASE"))
 
     // Verify thumbnail color extraction & non-mutating blur
     val srcBmp = android.graphics.Bitmap.createBitmap(48, 30, android.graphics.Bitmap.Config.ARGB_8888)
@@ -1036,6 +1049,35 @@ class SonTubeTest {
     assertTrue("Source bitmap must not be mutated or recycled", !srcBmp.isRecycled && srcBmp.getPixel(0, 0) == android.graphics.Color.RED)
     srcBmp.recycle()
     backdrop.blurredBitmap.recycle()
+
+    // Verify SonTube Lite solid color extraction prefers vibrant interior over dark letterbox bars
+    val liteBmp = android.graphics.Bitmap.createBitmap(48, 32, android.graphics.Bitmap.Config.ARGB_8888)
+    for (y in 0 until 32) {
+      for (x in 0 until 48) {
+        val color =
+          if (y < 4 || y >= 28) android.graphics.Color.BLACK
+          else if (x in 12..35) android.graphics.Color.rgb(20, 180, 90)
+          else android.graphics.Color.rgb(40, 40, 40)
+        liteBmp.setPixel(x, y, color)
+      }
+    }
+    val liteColor = com.example.ui.components.extractThumbnailColor(liteBmp)
+    assertTrue("Lite color should pick vibrant green from thumbnail interior", liteColor.green > liteColor.red && liteColor.green > liteColor.blue)
+    assertTrue("Lite source bitmap must not be recycled", !liteBmp.isRecycled)
+    val darkTinted = com.example.ui.components.tintForTheme(liteColor, isDarkTheme = true)
+    val lightTinted = com.example.ui.components.tintForTheme(liteColor, isDarkTheme = false)
+    assertEquals("Lite extracted color must be fully opaque", 1f, liteColor.alpha, 0.001f)
+    assertEquals("Dark tint must be fully opaque", 1f, darkTinted.alpha, 0.001f)
+    assertEquals("Light tint must be fully opaque", 1f, lightTinted.alpha, 0.001f)
+    assertTrue("Dark tint must keep green dominant and readable", darkTinted.green > darkTinted.red && darkTinted.green <= 0.45f)
+    assertTrue("Light tint must stay bright for dark text", lightTinted.green >= 0.80f)
+    liteBmp.recycle()
+
+    val grayBmp = android.graphics.Bitmap.createBitmap(12, 8, android.graphics.Bitmap.Config.ARGB_8888)
+    grayBmp.eraseColor(android.graphics.Color.rgb(120, 120, 120))
+    val grayColor = com.example.ui.components.extractThumbnailColor(grayBmp)
+    assertEquals("Monochrome fallback should stay neutral", grayColor.red, grayColor.green, 0.02f)
+    grayBmp.recycle()
   }
 
   @Test

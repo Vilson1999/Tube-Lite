@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
             MediaNotificationHelper.ACTION_NEXT -> "next"
             else -> return
           }
+        if (action == "pause" || (action == "toggle" && viewModel.uiState.value.isVideoPlaying)) {
+          lastKnownPlayingAtMs = 0L
+        }
         sonTubeWebView?.evaluateJavascript(WatchModeScripts.buildMediaActionScript(action), null)
       }
     }
@@ -114,6 +117,9 @@ class MainActivity : ComponentActivity() {
     }
     MediaPlaybackBus.setListener { action ->
       runOnUiThread {
+        if (action == "pause" || (action == "toggle" && viewModel.uiState.value.isVideoPlaying)) {
+          lastKnownPlayingAtMs = 0L
+        }
         sonTubeWebView?.evaluateJavascript(WatchModeScripts.buildMediaActionScript(action), null)
       }
     }
@@ -212,6 +218,7 @@ class MainActivity : ComponentActivity() {
           lastKnownPlayingAtMs = System.currentTimeMillis()
         }
       }
+      var lastPipParamsKey by remember { mutableStateOf("") }
       LaunchedEffect(
         isInPipMode,
         state.isVideoPlaying,
@@ -231,15 +238,27 @@ class MainActivity : ComponentActivity() {
               !viewModel.isShortsUrl(state.currentUrl)
           sonTubeWebView?.autoEnterPipArmed = canAutoEnter
           if (isInPipMode || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-              setPictureInPictureParams(
-                buildPipParams(
-                  isPlaying = state.isVideoPlaying,
-                  videoWidth = state.videoWidth,
-                  videoHeight = state.videoHeight,
-                  autoEnterEnabled = canAutoEnter,
-                ),
-              )
+            val nextKey =
+              "$isInPipMode|${state.isVideoPlaying}|${state.videoWidth}x${state.videoHeight}|$canAutoEnter"
+            if (nextKey != lastPipParamsKey) {
+              val prevWasPipSameSize =
+                isInPipMode &&
+                  lastPipParamsKey.startsWith("true|") &&
+                  lastPipParamsKey.contains("|${state.videoWidth}x${state.videoHeight}|")
+              if (prevWasPipSameSize) {
+                kotlinx.coroutines.delay(PIP_STATE_DEBOUNCE_MS)
+              }
+              lastPipParamsKey = nextKey
+              runCatching {
+                setPictureInPictureParams(
+                  buildPipParams(
+                    isPlaying = state.isVideoPlaying,
+                    videoWidth = state.videoWidth,
+                    videoHeight = state.videoHeight,
+                    autoEnterEnabled = canAutoEnter,
+                  ),
+                )
+              }
             }
           }
         }
@@ -691,6 +710,7 @@ class MainActivity : ComponentActivity() {
     private const val PIP_REQUEST_CODE_PLAY_PAUSE = 4201
     private const val PIP_REQUEST_CODE_NEXT = 4202
     private const val RECENTLY_PLAYING_WINDOW_MS = 3_500L
+    private const val PIP_STATE_DEBOUNCE_MS = 250L
     private const val MIN_PIP_RATIO = 0.4184f
     private const val MAX_PIP_RATIO = 2.39f
 
