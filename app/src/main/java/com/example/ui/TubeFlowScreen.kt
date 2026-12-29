@@ -156,26 +156,28 @@ fun TubeFlowScreen(
   var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
   var askedNotifPermission by remember { mutableStateOf(false) }
 
-  // Lightweight GPU-only forward/back navigation transition (disabled in fullscreen)
+  // Lightweight fade-only forward/back navigation transition (zero horizontal shift, disabled in fullscreen)
   val navScope = rememberCoroutineScope()
   val navAnimProgress = remember { Animatable(1f) }
-  var navAnimDir by remember { mutableIntStateOf(1) }
+  var navAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
   val isNavAnimating by remember { derivedStateOf { navAnimProgress.value < 0.999f } }
-  val navAnimDurationMs = if (BuildConfig.IS_W_BASE) 200 else 130
-  val navAnimMaxOffsetPx = if (BuildConfig.IS_W_BASE) 42f else 24f
-  val triggerNavTransition: (Int) -> Unit = { dir ->
+  val navAnimDurationMs = if (BuildConfig.IS_W_BASE) 160 else 110
+  val triggerNavTransition: (Int) -> Unit = { _ ->
     if (customFullscreenView == null) {
-      navAnimDir = if (dir < 0) -1 else 1
-      navScope.launch {
-        navAnimProgress.snapTo(0f)
-        navAnimProgress.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = navAnimDurationMs, easing = FastOutSlowInEasing),
-        )
-      }
+      navAnimJob?.cancel()
+      navAnimJob =
+        navScope.launch {
+          navAnimProgress.snapTo(0f)
+          navAnimProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = navAnimDurationMs, easing = FastOutSlowInEasing),
+          )
+        }
     }
   }
   val stopNavTransition: () -> Unit = {
+    navAnimJob?.cancel()
+    navAnimJob = null
     if (navAnimProgress.value < 0.999f) {
       navScope.launch { navAnimProgress.snapTo(1f) }
     }
@@ -543,7 +545,7 @@ fun TubeFlowScreen(
             !YouTubeUrlGuard.isAuthUrl(prevUrl) &&
             wv.canGoBack()
         ) {
-          if (YouTubeUrlGuard.isYouTubeHomeUrl(prevUrl)) {
+          if (YouTubeUrlGuard.isYouTubeHomeUrl(prevUrl) || viewModel.isMediaPageUrl(wv.url.orEmpty())) {
             stopNavTransition()
           } else {
             triggerNavTransition(-1)
@@ -892,8 +894,7 @@ fun TubeFlowScreen(
                       if (isNavAnimating && customFullscreenView == null) {
                         Modifier.graphicsLayer {
                           val p = navAnimProgress.value
-                          translationX = (1f - p) * navAnimMaxOffsetPx * navAnimDir
-                          alpha = 0.86f + (0.14f * p)
+                          alpha = 0.92f + (0.08f * p)
                         }
                       } else {
                         Modifier

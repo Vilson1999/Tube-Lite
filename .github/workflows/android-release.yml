@@ -126,6 +126,9 @@ jobs:
         run: |
           chmod +x gradlew
           [ -f .env.example ] || printf '%s\n' '# Environment variables (no API keys required)' > .env.example
+          if [ ! -f debug.keystore ] && [ -s debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+          fi
 
       - name: Cache Robolectric runtime jars
         uses: actions/cache@v6
@@ -201,6 +204,10 @@ jobs:
           LOG_FILE="$(mktemp)"
           trap 'rm -f "$LOG_FILE"' EXIT
           OFFLINE_FLAG="true"
+          if [ -z "${ROBO_DEP_DIR:-}" ] || [ ! -d "$ROBO_DEP_DIR" ]; then
+            echo "::warning::ROBO_DEP_DIR is missing; enabling online Robolectric resolution."
+            OFFLINE_FLAG="false"
+          fi
           run_verify() {
             ./gradlew :app:testDebugUnitTest :app:lintVitalRelease \
               -Drobolectric.offline="$OFFLINE_FLAG" \
@@ -208,7 +215,7 @@ jobs:
               -Drobolectric.dependency.repo.url="https://maven-central.storage-download.googleapis.com/maven2" \
               -PappVersionCode="${{ needs.prepare-version.outputs.app_version_code }}" \
               -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
-              --build-cache --parallel 2>&1 | tee "$LOG_FILE"
+              --build-cache --parallel --stacktrace 2>&1 | tee "$LOG_FILE"
           }
           ATTEMPT=1
           MAX_ATTEMPTS=3
@@ -332,6 +339,9 @@ jobs:
         run: |
           chmod +x gradlew
           [ -f .env.example ] || printf '%s\n' '# Environment variables (no API keys required)' > .env.example
+          if [ ! -f debug.keystore ] && [ -s debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+          fi
 
       - name: Decode & Validate Release Keystore
         env:
@@ -413,7 +423,7 @@ jobs:
             -PgithubBuild=true \
             -PappVersionCode="${VER_CODE}" \
             -PappVersionName="${VER}" \
-            --build-cache --parallel
+            --build-cache --parallel --stacktrace
 
           OUT_DIR="app/build/outputs/apk/release"
           for apk in "$OUT_DIR"/*armeabi-v7a*.apk; do

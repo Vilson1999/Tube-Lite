@@ -115,6 +115,6 @@ class SonTubeWebView(context: Context) : WebView(context) {
       "(function(){window.__tfInBg=true;var r=document.documentElement;if(r){r.classList.add('st-slot-frozen');var st=document.getElementById('st-slot-freeze-css');if(!st){st=document.createElement('style');st.id='st-slot-freeze-css';st.textContent='html.st-slot-frozen *,html.st-slot-frozen *::before,html.st-slot-frozen *::after{animation-play-state:paused!important;transition:none!important;}';(document.head||r).appendChild(st);}}var ms=document.querySelectorAll('video,audio');for(var i=0;i<ms.length;i++){try{if(!ms[i].paused)ms[i].pause();}catch(e){}}})();"
 
     internal const val UNFREEZE_SLOT_JS =
-      "(function(){window.__tfInBg=false;var r=document.documentElement;if(r)r.classList.remove('st-slot-frozen');var run=function(){if(window.__tfSync)window.__tfSync();if(window.__stSyncBigScreen)window.__stSyncBigScreen();};if(window.requestAnimationFrame){window.requestAnimationFrame(run);}else{setTimeout(run,16);}})();"
+      "(function(){window.__tfInBg=false;var r=document.documentElement;if(r)r.classList.remove('st-slot-frozen');try{if(window.scrollX){window.scrollTo(0,window.scrollY||0);}if(r&&r.scrollLeft){r.scrollLeft=0;}if(document.body&&document.body.scrollLeft){document.body.scrollLeft=0;}if(window.__stSyncBigScreen)window.__stSyncBigScreen();}catch(e){}var run=function(){if(window.__tfSync)window.__tfSync();if(window.__stSyncBigScreen)window.__stSyncBigScreen();};if(window.requestAnimationFrame){window.requestAnimationFrame(run);}else{setTimeout(run,16);}})();"
   }
 }

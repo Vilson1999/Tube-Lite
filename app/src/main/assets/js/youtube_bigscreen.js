@@ -38,6 +38,7 @@
     var s = document.createElement('style');
     s.id = STYLE_ID;
     s.textContent = [
+      'html[data-st-single-poster="1"],html[data-st-single-poster="1"] body,html[data-st-single-poster="1"] ytm-app{max-width:100% !important;overflow-x:hidden !important;overflow-x:clip !important;}',
       'html[data-st-single-poster="1"] [data-st-single-list="1"],',
       'html[data-st-single-poster="1"] ytm-rich-grid-renderer #contents,',
       'html[data-st-single-poster="1"] ytm-rich-grid-renderer .rich-grid-contents,',
