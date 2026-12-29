@@ -189,7 +189,7 @@
       '#st-shorts-lite-topbar .st-shorts-group{display:inline-flex !important;align-items:center !important;gap:0 !important;pointer-events:auto !important;}',
       '#st-shorts-lite-topbar .st-shorts-btn{width:48px !important;height:48px !important;min-width:48px !important;min-height:48px !important;border:none !important;background:transparent !important;color:#ffffff !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;padding:0 !important;margin:0 !important;cursor:pointer !important;pointer-events:auto !important;-webkit-tap-highlight-color:transparent !important;}',
       '#st-shorts-lite-topbar .st-shorts-btn:active{transform:scale(0.92);}',
-      '#st-shorts-lite-topbar .st-shorts-btn svg{width:24px !important;height:24px !important;fill:#ffffff !important;filter:drop-shadow(0 1px 3px rgba(0,0,0,0.85)) !important;pointer-events:none !important;}',
+      '#st-shorts-lite-topbar .st-shorts-btn svg{width:24px !important;height:24px !important;fill:#ffffff !important;pointer-events:none !important;}',
       'html[data-st-hide-shorts-topbar="1"] body,html[data-st-hide-shorts-topbar="1"] ytm-app,html[data-st-hide-shorts-topbar="1"] ytd-app,html[data-st-hide-shorts-topbar="1"] ytm-shorts,html[data-st-hide-shorts-topbar="1"] .page-container,html[data-st-hide-shorts-topbar="1"] ytd-page-manager,html[data-st-hide-shorts-topbar="1"] #page-manager,html[data-st-hide-shorts-topbar="1"] #shorts-container{padding-top:0 !important;margin-top:0 !important;top:0 !important;background-color:#0f0f0f !important;}',
       'html[data-st-hide-shorts-topbar="1"],html[data-st-theme="light"][data-st-hide-shorts-topbar="1"],html[data-st-theme="light"][data-st-hide-shorts-topbar="1"] body,html[data-st-theme="light"][data-st-hide-shorts-topbar="1"] ytm-app,html[data-st-theme="light"][data-st-hide-shorts-topbar="1"] ytd-app{background-color:#0f0f0f !important;color-scheme:dark !important;}',
       'html[data-st-hide-shorts-topbar="1"] ytm-pivot-bar-renderer,html[data-st-theme="light"][data-st-hide-shorts-topbar="1"] ytm-pivot-bar-renderer{background:#0f0f0f !important;background-color:#0f0f0f !important;color:#f1f1f1 !important;border-top-color:rgba(255,255,255,0.12) !important;}',
@@ -1115,11 +1115,13 @@
     var cfg = window.__tfCfg || {};
     if (!cfg.ad || !cfg.css) return;
     try {
-      var markedReels = document.querySelectorAll('ytm-reel-video-renderer[data-st-ad="1"]');
-      for (var r = 0; r < markedReels.length; r++) {
-        var reel = markedReels[r];
-        if (!cfg.shorts || !reel.querySelector(SPONSORED_CHILD_SELECTOR)) {
-          reel.removeAttribute('data-st-ad');
+      if (isShortsPath()) {
+        var markedReels = document.querySelectorAll('ytm-reel-video-renderer[data-st-ad="1"]');
+        for (var r = 0; r < markedReels.length; r++) {
+          var reel = markedReels[r];
+          if (!cfg.shorts || !reel.querySelector(SPONSORED_CHILD_SELECTOR)) {
+            reel.removeAttribute('data-st-ad');
+          }
         }
       }
 
@@ -1548,7 +1550,7 @@
       if (htmlObsTimer) clearTimeout(htmlObsTimer);
       htmlObsTimer = setTimeout(function() {
         htmlObsTimer = null;
-        reportTheme();
+        if (!window.__tfInBg) reportTheme();
       }, 120);
     });
     htmlObs.observe(document.documentElement, { attributes: true, attributeFilter: ['dark', 'darker-dark-theme', 'class', 'style'] });
@@ -1636,6 +1638,7 @@
     try {
       feedObsInstance = new MutationObserver(function(mutations) {
         if (window.__tfInBg) return;
+        domDirty = true;
         for (var fi = 0; fi < feedObsCallbacks.length; fi++) {
           try { feedObsCallbacks[fi](mutations); } catch (e) {}
         }
@@ -1651,6 +1654,8 @@
     else document.addEventListener('DOMContentLoaded', bindSharedFeedObserver, { once: true, passive: true });
   };
 
+  var domDirty = true;
+  var lastHousekeepHref = location.href;
   var isCoreScrolling = false;
   var coreScrollTimer = null;
   window.addEventListener('scroll', function() {
@@ -1670,7 +1675,12 @@
     checkPlayerAdsAndState();
     if (isMediaPath()) disableAmbientMode();
     if (window.__stInFullscreen || window.__stInPopup || isCoreScrolling) return;
+    var curHref = location.href;
+    var needsScan = domDirty || curHref !== lastHousekeepHref;
+    lastHousekeepHref = curHref;
     if (window.__stEnsureWatchMounted) window.__stEnsureWatchMounted();
+    if (!needsScan) return;
+    domDirty = false;
     if (!isLiteTick && window.__stSyncBigScreen) window.__stSyncBigScreen();
     if (!isLiteTick) markSponsoredCards();
     if (!isLiteTick) reportTheme();

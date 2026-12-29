@@ -7,7 +7,6 @@
     var hints = [
       ['st-preconnect-yt', 'preconnect', 'https://i.ytimg.com', ''],
       ['', 'preconnect', 'https://m.youtube.com', ''],
-      ['', 'preconnect', 'https://www.youtube.com', ''],
       ['', 'preconnect', 'https://youtubei.googleapis.com', 'anonymous'],
       ['', 'preconnect', 'https://www.gstatic.com', 'anonymous'],
       ['', 'preconnect', 'https://yt3.ggpht.com', ''],
@@ -15,12 +14,13 @@
       ['', 'preconnect', 'https://redirector.googlevideo.com', 'anonymous'],
       ['', 'dns-prefetch', 'https://i.ytimg.com', ''],
       ['', 'dns-prefetch', 'https://i9.ytimg.com', ''],
+      ['', 'dns-prefetch', 'https://www.youtube.com', ''],
       ['', 'dns-prefetch', 'https://jnn-pa.googleapis.com', ''],
       ['', 'dns-prefetch', 'https://redirector.googlevideo.com', ''],
       ['', 'dns-prefetch', 'https://fonts.gstatic.com', '']
     ];
     if (!isLite) {
-      hints.splice(3, 0, ['', 'preconnect', 'https://i9.ytimg.com', '']);
+      hints.splice(2, 0, ['', 'preconnect', 'https://www.youtube.com', ''], ['', 'preconnect', 'https://i9.ytimg.com', '']);
     }
     for (var hi = 0; hi < hints.length; hi++) {
       var lk = document.createElement('link');
@@ -50,6 +50,8 @@
       var imgs = null;
       if (rootNode && rootNode.tagName === 'IMG') {
         imgs = [rootNode];
+      } else if (rootNode && rootNode !== document && rootNode.childElementCount === 0) {
+        return;
       } else {
         var scope = (rootNode && rootNode.querySelectorAll) ? rootNode : document;
         imgs = scope.querySelectorAll('img');

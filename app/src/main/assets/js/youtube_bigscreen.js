@@ -419,8 +419,13 @@
     var imgs = card.querySelectorAll('img');
     for (var i = 0; i < imgs.length; i++) {
       var img = imgs[i];
-      if (!img || isAvatarImg(img)) continue;
+      if (!img || img.getAttribute('data-st-thumb-done') === '1' || isAvatarImg(img)) continue;
       if (img.decoding !== 'async') img.decoding = 'async';
+      if (skipUpgrade) {
+        if (!img.getAttribute('loading')) img.loading = 'lazy';
+        img.setAttribute('data-st-thumb-done', '1');
+        continue;
+      }
       var rect = img.getBoundingClientRect ? img.getBoundingClientRect() : null;
       var isNearViewport = !rect || (rect.bottom >= -120 && rect.top <= vh * 2.2);
       if (highPriorityThumbCount < 2 && rect && rect.top >= 0 && rect.top < vh && rect.width >= 120) {
@@ -431,14 +436,22 @@
         img.loading = 'lazy';
       }
       // Respect Data Saver Mode and avoid off-screen upgrades stealing bandwidth from visible posters or video playback
-      if (skipUpgrade || !isNearViewport || img.getAttribute('data-st-hq-tried') === '1') continue;
+      if (!isNearViewport) continue;
+      if (img.getAttribute('data-st-hq-tried') === '1') {
+        img.setAttribute('data-st-thumb-done', '1');
+        continue;
+      }
       var src = img.getAttribute('src') || img.currentSrc || '';
-      if (!src || src.indexOf('i.ytimg.com/vi/') === -1) continue;
+      if (!src || src.indexOf('i.ytimg.com/vi/') === -1) {
+        if (img.complete && src) img.setAttribute('data-st-thumb-done', '1');
+        continue;
+      }
       if (/\/(default|mqdefault)\.jpg(\?|$)/i.test(src)) {
         var origSrc = src;
         var hqSrc = src.replace(/\/(default|mqdefault)\.jpg(\?|$)/i, '/hqdefault.jpg$2');
         if (hqSrc !== origSrc) {
           img.setAttribute('data-st-hq-tried', '1');
+          img.setAttribute('data-st-thumb-done', '1');
           img.setAttribute('data-st-orig-src', origSrc);
           img.addEventListener('error', function() {
             var fallback = this.getAttribute('data-st-orig-src');
@@ -448,6 +461,8 @@
           }, { once: true });
           img.setAttribute('src', hqSrc);
         }
+      } else {
+        img.setAttribute('data-st-thumb-done', '1');
       }
     }
   }
@@ -843,6 +858,7 @@
 
   function clearStaleShortsRowAttrs() {
     var rows = document.querySelectorAll('[data-st-shorts-row="1"]');
+    if (!rows.length) return;
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       if (

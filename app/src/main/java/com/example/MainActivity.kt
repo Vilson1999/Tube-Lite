@@ -99,7 +99,10 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     JsScriptLoader.init(this)
-    Thread { JsScriptLoader.preloadAll() }.apply {
+    Thread {
+      android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+      JsScriptLoader.preloadAll(isLite = !BuildConfig.IS_W_BASE)
+    }.apply {
       name = "sontube-js-preload"
       isDaemon = true
       start()
@@ -287,13 +290,17 @@ class MainActivity : ComponentActivity() {
     val state = viewModel.uiState.value
     if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
       trimPreloadSignal += 1
+      JsScriptLoader.trimMemory()
+      if (!state.isVideoPlaying) MediaNotificationHelper.releaseThumbnailCache()
       viewModel.autoCleanCacheIfNeeded(aggressive = true)
     } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !state.isVideoPlaying) {
-      // Release idle warm preload slot on both variants; prune aggressively only on Lite
+      // Release idle warm preload slot and cached thumbnails on both variants; prune aggressively only on Lite
       trimPreloadSignal += 1
+      MediaNotificationHelper.releaseThumbnailCache()
       viewModel.autoCleanCacheIfNeeded(aggressive = !BuildConfig.IS_W_BASE)
     } else if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && !state.isVideoPlaying) {
-      // Keep warm caches up to 100 MB on both variants so cold opens and back navigation stay fast
+      // Keep warm caches up to 100 MB on both variants while trimming extra notification bitmaps
+      MediaNotificationHelper.evictIdleThumbnails()
       viewModel.autoCleanCacheIfNeeded(aggressive = false)
     }
   }

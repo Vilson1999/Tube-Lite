@@ -224,6 +224,40 @@ jobs:
             fi
           done
 
+      - name: Print Failed Test Details
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          if not files:
+              print("No JUnit XML reports found under app/build/test-results/testDebugUnitTest/")
+          found = False
+          for path in files:
+              root = ET.parse(path).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      for node in tc.findall(tag):
+                          found = True
+                          print(f"::error::{tc.attrib.get('classname')}.{tc.attrib.get('name')} - {node.attrib.get('message', '')}")
+                          text = (node.text or "").strip()
+                          if text:
+                              print("\n".join(text.splitlines()[:40]))
+          if files and not found:
+              print("JUnit XML reports exist, but no <failure> or <error> entries were recorded.")
+          PY
+
+      - name: Upload Test Failure Report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-failure-report
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 7
+
   build-apks:
     needs: prepare-version
     runs-on: ubuntu-latest

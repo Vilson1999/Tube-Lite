@@ -176,6 +176,15 @@ object MediaNotificationHelper {
     }
   }
 
+  fun evictIdleThumbnails() {
+    synchronized(thumbLock) {
+      while (thumbCache.size > 1) {
+        val oldestKey = thumbCache.entries.firstOrNull()?.key ?: break
+        thumbCache.remove(oldestKey)
+      }
+    }
+  }
+
   suspend fun loadThumbnailBitmap(rawUrl: String, context: Context? = null): Bitmap? {
     if (!rawUrl.startsWith("https://")) return null
     val useHighRes = BuildConfig.IS_W_BASE && context != null && isOnUnmeteredWifi(context)

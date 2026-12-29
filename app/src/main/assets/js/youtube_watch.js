@@ -151,7 +151,8 @@
       '#st-player-loader.st-loading{display:flex;}',
       'html.st-popup-mode #st-player-loader{display:none !important;}',
       '#st-player-loader .st-player-ring{width:44px;height:44px;border-radius:50%;border:3.5px solid rgba(255,0,51,0.22);border-top-color:#FF0033;box-sizing:border-box;}',
-      '#st-player-loader.st-loading .st-player-ring{animation:st-player-spin 0.75s linear infinite;}'
+      '#st-player-loader.st-loading .st-player-ring{animation:st-player-spin 0.75s linear infinite;will-change:transform;}',
+      'html[data-st-lite="1"] #st-audio-overlay .st-ctrl-btn svg{filter:none;}'
     ].join('');
     (document.head || document.documentElement).appendChild(s);
   }
@@ -282,6 +283,8 @@
       stopMusicSyncLoop();
       lastOverlayVid = '';
       lastOverlayPaused = null;
+      lastOverlaySec = -1;
+      existingOverlay.__stVideo = null;
       existingOverlay.remove();
     } else {
       stopMusicSyncLoop();
@@ -374,7 +377,9 @@
     return h > 0 ? (h + ':' + (m < 10 ? '0' + m : m) + ':' + ss) : (m + ':' + ss);
   }
 
-  function syncMusicOverlay() {
+  var lastOverlaySec = -1;
+
+  function syncMusicOverlay(force) {
     var ov = document.getElementById(OVERLAY_ID);
     if (!ov) return;
     var refs = ov.__stRefs;
@@ -392,31 +397,39 @@
     var poster = refs.poster;
     if (vid && poster && (vid !== lastOverlayVid || !poster.getAttribute('src'))) {
       lastOverlayVid = vid;
+      lastOverlaySec = -1;
       poster.onerror = function() {
         poster.onerror = null;
         poster.src = 'https://i.ytimg.com/vi/' + vid + '/default.jpg';
       };
       poster.src = 'https://i.ytimg.com/vi/' + vid + '/mqdefault.jpg';
     }
-    var v = document.querySelector('video.html5-main-video') || document.querySelector('video');
+    var v = (ov.__stVideo && ov.__stVideo.isConnected)
+      ? ov.__stVideo
+      : (document.querySelector('video.html5-main-video') || document.querySelector('video'));
+    ov.__stVideo = v || null;
     var playPath = refs.playPath;
     var curEl = refs.curEl;
     var durEl = refs.durEl;
     var seekEl = refs.seekEl;
     if (v) {
-      if (playPath && lastOverlayPaused !== v.paused) {
+      var pausedChanged = lastOverlayPaused !== v.paused;
+      var cur = isFinite(v.currentTime) && v.currentTime >= 0 ? v.currentTime : 0;
+      var curSec = Math.floor(cur);
+      if (force === false && !pausedChanged && curSec === lastOverlaySec) return;
+      lastOverlaySec = curSec;
+      if (playPath && pausedChanged) {
         lastOverlayPaused = v.paused;
         playPath.setAttribute('d', v.paused ? PATH_PLAY : PATH_PAUSE);
       }
       var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
-      var cur = isFinite(v.currentTime) && v.currentTime >= 0 ? v.currentTime : 0;
       var curTxt = formatTime(cur);
       var durTxt = formatTime(dur);
       if (curEl && curEl.textContent !== curTxt) curEl.textContent = curTxt;
       if (durEl && durEl.textContent !== durTxt) durEl.textContent = durTxt;
       if (seekEl && document.activeElement !== seekEl) {
         var pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
-        var pctStr = pct.toFixed(1);
+        var pctStr = (Math.round(pct * 2) / 2).toFixed(1);
         if (seekEl.value !== pctStr) {
           seekEl.value = pctStr;
           seekEl.style.background = 'linear-gradient(to right,#FF0033 0%,#FF0033 ' + pctStr + '%,rgba(255,255,255,0.34) ' + pctStr + '%,rgba(255,255,255,0.34) 100%)';
@@ -1293,7 +1306,7 @@
       lastPlayingAt = Date.now();
       window.__stLastPlayingAt = lastPlayingAt;
       reportWatchProgress(e.target);
-      if (document.getElementById(OVERLAY_ID)) syncMusicOverlay();
+      if (document.getElementById(OVERLAY_ID)) syncMusicOverlay(false);
     }
   }, true);
 

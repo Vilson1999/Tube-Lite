@@ -18,10 +18,15 @@ object JsScriptLoader {
     appContext = context.applicationContext
   }
 
-  fun preloadAll() {
+  fun preloadAll(isLite: Boolean = false) {
     for (name in PRELOAD_FILES) {
+      if (isLite && name == "youtube_skeleton.js") continue
       runCatching { load(name) }
     }
+  }
+
+  fun trimMemory() {
+    cache.clear()
   }
 
   private val PRELOAD_FILES =
