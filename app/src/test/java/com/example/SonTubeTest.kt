@@ -1679,7 +1679,13 @@ class SonTubeTest {
   @Test
   fun `lite app optimizations reduce ram cpu gpu and telemetry overhead`() {
     val screenSrc = readProjectSrc("src/main/java/com/example/ui/TubeFlowScreen.kt")
-    assertTrue("Background preload WebView warm-up must be disabled on Lite", screenSrc.contains("BuildConfig.IS_W_BASE &&\n        state.isLoaded"))
+    assertTrue(
+      "Both variants must preload 1 extra browse WebView slot while watching a video",
+      !screenSrc.contains("BuildConfig.IS_W_BASE &&\n        state.isLoaded") &&
+        screenSrc.contains("state.isLoaded &&\n        !isAppInBackground &&\n        !state.isPopupMode") &&
+        screenSrc.contains("preloadWv.freezeAsIdleSlot()"),
+    )
+    assertTrue("Lite must wait slightly longer before warming preload slot", screenSrc.contains("delay(if (BuildConfig.IS_W_BASE) 400L else 600L)"))
     assertTrue("Lite idle background preload release must be 10s", screenSrc.contains("10_000L"))
 
     val vmSrc = readProjectSrc("src/main/java/com/example/viewmodel/TubeFlowViewModel.kt")

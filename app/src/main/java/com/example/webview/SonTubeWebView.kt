@@ -48,6 +48,20 @@ class SonTubeWebView(context: Context) : WebView(context) {
     postInvalidate()
   }
 
+  /**
+   * Re-applies the idle freeze JS/CSS after a navigation starts, commits, or finishes on an
+   * already-frozen PRELOAD slot, since navigation clears the previous document's DOM and JS state.
+   */
+  fun reapplyFreezeIfFrozen() {
+    if (!isFrozenSlot) return
+    isAppInBackground = true
+    isMediaPlaying = false
+    lastSuspendedState = true
+    setRendererPriorityPolicy(RENDERER_PRIORITY_BOUND, false)
+    clearFocus()
+    evaluateJavascript(FREEZE_SLOT_JS, null)
+  }
+
   override fun onWindowVisibilityChanged(visibility: Int) {
     if (allowBackgroundPlayback && (isMediaPlaying || pausedForFocusLoss) && visibility != View.VISIBLE) {
       // Keep Chromium's audio/video pipeline alive during screen-off or direct app switch

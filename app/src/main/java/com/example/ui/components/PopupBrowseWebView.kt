@@ -300,6 +300,9 @@ fun SonTubeSlotWebView(
                       YouTubeAdBlocker.buildCoreInjectionScript(latestSettingsRef.value, latestDarkRef.value),
                       null,
                     )
+                    if (latestRoleRef.value == WebSlotRole.PRELOAD) {
+                      (view as? SonTubeWebView)?.reapplyFreezeIfFrozen()
+                    }
                   }
                 } else if (isMediaSlot(slotId)) {
                   onClearPageError()
@@ -318,6 +321,9 @@ fun SonTubeSlotWebView(
                 if (isBrowseSlot(slotId)) {
                   runCatching {
                     view?.evaluateJavascript(WatchModeScripts.buildBrowseMuteScript(true), null)
+                    if (latestRoleRef.value == WebSlotRole.PRELOAD) {
+                      (view as? SonTubeWebView)?.reapplyFreezeIfFrozen()
+                    }
                   }
                 } else if (isMediaSlot(slotId)) {
                   onFirstPaint()
@@ -358,6 +364,7 @@ fun SonTubeSlotWebView(
                     )
                     if (isHiddenPreload) {
                       view?.evaluateJavascript("window.__tfInBg=true;", null)
+                      (view as? SonTubeWebView)?.reapplyFreezeIfFrozen()
                     }
                   }
                 } else if (isMediaSlot(slotId)) {

@@ -683,8 +683,8 @@ fun TubeFlowScreen(
     }
   }
 
-  // Quietly keep the 1 saved browse slot warm shortly after opening a watch page (even in Data Saver mode)
-  // so pressing Back returns instantly with ZERO YouTube reload. Data Saver still blocks previews & HD thumbs.
+  // Quietly keep the 1 saved browse slot warm & frozen shortly after opening a watch page on both
+  // Lite and Standard so pressing Back returns instantly without a single WebView juggling video + Home.
   LaunchedEffect(
     state.isLoaded,
     state.currentUrl,
@@ -694,14 +694,13 @@ fun TubeFlowScreen(
     isAppInBackground,
   ) {
     if (
-      BuildConfig.IS_W_BASE &&
-        state.isLoaded &&
+      state.isLoaded &&
         !isAppInBackground &&
         !state.isPopupMode &&
         viewModel.isMediaPageUrl(state.currentUrl) &&
         !viewModel.isShortsUrl(state.currentUrl)
     ) {
-      kotlinx.coroutines.delay(400L)
+      kotlinx.coroutines.delay(if (BuildConfig.IS_W_BASE) 400L else 600L)
       val targetPreloadId = 1 - mediaSlotIdRef.get()
       val targetBrowseUrl =
         state.lastBrowseUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !viewModel.isMediaPageUrl(it) }
@@ -718,7 +717,12 @@ fun TubeFlowScreen(
         ) {
           runCatching {
             preloadWv.evaluateJavascript(WatchModeScripts.buildBrowseMuteScript(true), null)
+            preloadWv.freezeAsIdleSlot()
             preloadWv.loadUrl(targetBrowseUrl)
+          }
+        } else {
+          runCatching {
+            preloadWv?.freezeAsIdleSlot()
           }
         }
       }

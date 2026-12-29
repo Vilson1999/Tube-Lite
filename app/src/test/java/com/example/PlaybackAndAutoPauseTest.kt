@@ -163,6 +163,16 @@ class PlaybackAndAutoPauseTest {
     assertTrue("enterInAppPopup must call unfreezeSlot", screenSrc.contains("targetBrowseWv.unfreezeSlot()"))
     assertTrue("openVideoFromBrowse must call unfreezeSlot", screenSrc.contains("mediaWv.unfreezeSlot()"))
     assertTrue("closeInAppPopup/BackHandler must call unfreezeSlot", screenSrc.contains("wv.unfreezeSlot()"))
+
+    // reapplyFreezeIfFrozen must keep an already-frozen PRELOAD slot frozen across page load without touching unfrozen slots
+    wv.unfreezeSlot()
+    wv.reapplyFreezeIfFrozen()
+    assertFalse("reapplyFreezeIfFrozen must not freeze an active unfrozen slot", wv.isFrozenSlot)
+    wv.freezeAsIdleSlot()
+    wv.reapplyFreezeIfFrozen()
+    assertTrue("reapplyFreezeIfFrozen must preserve isFrozenSlot=true", wv.isFrozenSlot)
+    val popupSrc = readProjectFile("src/main/java/com/example/ui/components/PopupBrowseWebView.kt")
+    assertTrue("PopupBrowseWebView must re-apply freeze on PRELOAD loads", popupSrc.contains("reapplyFreezeIfFrozen()"))
   }
 
   @Test
