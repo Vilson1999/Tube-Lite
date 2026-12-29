@@ -1626,6 +1626,31 @@
     }, { passive: true });
   });
 
+  // Single shared feed MutationObserver hub so bigscreen & hints scripts do not attach duplicate subtree observers
+  var feedObsCallbacks = [];
+  var feedObsInstance = null;
+  var feedObsBound = false;
+  function bindSharedFeedObserver() {
+    if (feedObsBound || typeof MutationObserver === 'undefined' || !document.body) return;
+    if (feedObsCallbacks.length === 0) return;
+    try {
+      feedObsInstance = new MutationObserver(function(mutations) {
+        if (window.__tfInBg) return;
+        for (var fi = 0; fi < feedObsCallbacks.length; fi++) {
+          try { feedObsCallbacks[fi](mutations); } catch (e) {}
+        }
+      });
+      feedObsInstance.observe(document.body, { childList: true, subtree: true });
+      feedObsBound = true;
+    } catch (e) {}
+  }
+  window.__stRegisterFeedObserver = function(cb) {
+    if (typeof cb !== 'function') return;
+    if (feedObsCallbacks.indexOf(cb) === -1) feedObsCallbacks.push(cb);
+    if (document.body) bindSharedFeedObserver();
+    else document.addEventListener('DOMContentLoaded', bindSharedFeedObserver, { once: true, passive: true });
+  };
+
   var isCoreScrolling = false;
   var coreScrollTimer = null;
   window.addEventListener('scroll', function() {
@@ -1640,12 +1665,14 @@
   var housekeepMs = (window.__tfCfg && window.__tfCfg.lite) ? 5000 : 2600;
   setInterval(function() {
     if (window.__tfInBg) return;
+    var isLiteTick = !!(window.__tfCfg && window.__tfCfg.lite);
+    if (isLiteTick && !isMediaPath()) return;
     checkPlayerAdsAndState();
     if (isMediaPath()) disableAmbientMode();
     if (window.__stInFullscreen || window.__stInPopup || isCoreScrolling) return;
     if (window.__stEnsureWatchMounted) window.__stEnsureWatchMounted();
-    if (window.__stSyncBigScreen) window.__stSyncBigScreen();
-    markSponsoredCards();
-    reportTheme();
+    if (!isLiteTick && window.__stSyncBigScreen) window.__stSyncBigScreen();
+    if (!isLiteTick) markSponsoredCards();
+    if (!isLiteTick) reportTheme();
   }, housekeepMs);
 })();

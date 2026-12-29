@@ -720,7 +720,7 @@ class SonTubeTest {
 
     val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(1)
     assertTrue("Must defer thumbnail upgrades while video is starting on watch", gridJs.contains("function isVideoStartingOnWatch()"))
-    assertTrue("Must batch getComputedStyle reads before writing stack attributes", gridJs.contains("pendingStacks") && gridJs.contains("data-st-poster-scanned"))
+    assertTrue("Must avoid getComputedStyle layout thrash and batch card attribute writes", !gridJs.contains("getComputedStyle") && gridJs.contains("cardsToMark") && gridJs.contains("data-st-poster-scanned"))
     assertTrue("Must ignore mutations inside #movie_player", gridJs.contains("tgt.closest('#movie_player, .html5-video-player')"))
 
     assertFalse(
@@ -1659,5 +1659,63 @@ class SonTubeTest {
 
     val screenSrc = readProjectSrc("src/main/java/com/example/ui/TubeFlowScreen.kt")
     assertTrue("TubeFlowScreen must show opaque playback error bar", screenSrc.contains("playback_error_bar") && screenSrc.contains("playback_error_retry"))
+  }
+
+  @Test
+  fun `forced 2 and 3 grid view flattens mobile wrappers and applies immediately`() {
+    val gridJs = com.example.webview.BigScreenModeScripts.buildGridScript(2)
+    assertTrue("Grid script must initialize 2 columns", gridJs.contains("window.__stGridCols = 2;"))
+    assertTrue("Grid script must style ytm-item-section-renderer lazy-list grids", gridJs.contains("ytm-item-section-renderer > lazy-list"))
+    assertTrue("Grid script must style ytm-rich-grid-renderer lazy-list grids", gridJs.contains("ytm-rich-grid-renderer > lazy-list"))
+    assertTrue("Grid script must flatten rich-grid-row and single-card wrappers", gridJs.contains("data-st-grid-flatten") && gridJs.contains("display:contents !important") && gridJs.contains("extractSingleVideoCardFromWrapper"))
+    assertTrue("Flattened item-section lazy-list must override grid selector specificity", gridJs.contains("ytm-item-section-renderer > lazy-list[data-st-grid-flatten=\"1\"]"))
+    assertTrue("Grid script must apply manual grid switch even while scrolling", gridJs.contains("applyBigScreenMode(true)"))
+    assertTrue("Grid script must exclude slim-media Shorts from regular card rules", gridJs.contains("ytm-rich-item-renderer:not([is-slim-media])"))
+    assertFalse("Grid script must not run getComputedStyle layout-thrashing scans on either variant", gridJs.contains("getComputedStyle"))
+    assertFalse("Grid script must drop desktop ytd- selectors", gridJs.contains("ytd-"))
+    assertFalse("Grid script must never use innerHTML", gridJs.contains(".innerHTML"))
+  }
+
+  @Test
+  fun `lite app optimizations reduce ram cpu gpu and telemetry overhead`() {
+    val screenSrc = readProjectSrc("src/main/java/com/example/ui/TubeFlowScreen.kt")
+    assertTrue("Background preload WebView warm-up must be disabled on Lite", screenSrc.contains("BuildConfig.IS_W_BASE &&\n        state.isLoaded"))
+    assertTrue("Lite idle background preload release must be 10s", screenSrc.contains("10_000L"))
+
+    val vmSrc = readProjectSrc("src/main/java/com/example/viewmodel/TubeFlowViewModel.kt")
+    assertTrue("Periodic cache cap must run on both variants", !vmSrc.substringAfter("fun maybePeriodicCacheCap").substringBefore("}").contains("if (!BuildConfig.IS_W_BASE) return"))
+
+    val policySrc = readProjectSrc("src/main/java/com/example/webview/YouTubeEnginePolicy.kt")
+    assertTrue("Lite must avoid forcing root LAYER_TYPE_HARDWARE", policySrc.contains("View.LAYER_TYPE_NONE"))
+    assertTrue("Theme cookie sync must cache last synced state", policySrc.contains("lastSyncedThemeDark"))
+
+    val coreJs = com.example.webview.JsScriptLoader.load("youtube_core.js")
+    val gridJs = com.example.webview.JsScriptLoader.load("youtube_bigscreen.js")
+    val hintsJs = com.example.webview.JsScriptLoader.load("youtube_hints.js")
+    val skelJs = com.example.webview.JsScriptLoader.load("youtube_skeleton.js")
+    val watchJs = com.example.webview.JsScriptLoader.load("youtube_watch.js")
+    assertTrue("Core JS must provide shared feed MutationObserver hub", coreJs.contains("window.__stRegisterFeedObserver"))
+    assertTrue("Core JS must skip idle housekeeping on Lite browse pages", coreJs.contains("if (isLiteTick && !isMediaPath()) return;"))
+    assertTrue("BigScreen JS must register with shared observer hub", gridJs.contains("window.__stRegisterFeedObserver"))
+    assertTrue("Hints JS must register with shared observer hub and skip page-cache JSON on Lite", hintsJs.contains("window.__stRegisterFeedObserver") && hintsJs.contains("if (isLite) return;"))
+    assertTrue("Skeleton JS must skip overlays and observer on Lite", skelJs.contains("if (isLite() || window.__tfInBg) return false;"))
+    assertTrue("Watch JS must stop music overlay polling when paused", watchJs.contains("stopMusicSyncLoop();"))
+
+    assertTrue(
+      "Ad blocker must drop /youtubei/v1/log_event telemetry",
+      YouTubeAdBlocker.shouldBlockRequest(
+        "https://m.youtube.com/youtubei/v1/log_event?alt=json",
+        "https://m.youtube.com/",
+        enabled = true,
+      ),
+    )
+    assertFalse(
+      "Ad blocker must keep clean thumbnail hosts fast-pathed",
+      YouTubeAdBlocker.shouldBlockRequest(
+        "https://i.ytimg.com/vi/abc123/mqdefault.jpg",
+        "https://m.youtube.com/",
+        enabled = true,
+      ),
+    )
   }
 }

@@ -823,7 +823,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
    * Non-aggressive periodic cache cap (at most once every 10 minutes) for long normal SonTube sessions.
    */
   fun maybePeriodicCacheCap(nowMs: Long = System.currentTimeMillis()) {
-    if (!BuildConfig.IS_W_BASE) return
     if (nowMs - lastPeriodicCacheCapMs < PERIODIC_CACHE_CAP_INTERVAL_MS) return
     lastPeriodicCacheCapMs = nowMs
     autoCleanCacheIfNeeded(aggressive = false)

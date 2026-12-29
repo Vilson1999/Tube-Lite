@@ -433,6 +433,12 @@
         stopMusicSyncLoop();
         return;
       }
+      var v = document.querySelector('video.html5-main-video') || document.querySelector('video');
+      if (v && (v.paused || v.ended)) {
+        syncMusicOverlay();
+        stopMusicSyncLoop();
+        return;
+      }
       syncMusicOverlay();
     }, 1000);
   }
@@ -1229,6 +1235,10 @@
       if (isWatchPage()) {
         // Re-assert default quality once per video after stream metadata settles
         applyAudioAndVideoState();
+        if (document.getElementById(OVERLAY_ID)) {
+          syncMusicOverlay();
+          startMusicSyncLoop();
+        }
       }
     }
   }, true);
@@ -1283,6 +1293,7 @@
       lastPlayingAt = Date.now();
       window.__stLastPlayingAt = lastPlayingAt;
       reportWatchProgress(e.target);
+      if (document.getElementById(OVERLAY_ID)) syncMusicOverlay();
     }
   }, true);
 

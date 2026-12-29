@@ -97,33 +97,38 @@
         else setTimeout(flushPendingImgs, 16);
       }
     }
-    var attachImgObs = function() {
-      try {
-        var target = document.body || document.documentElement;
-        if (!target) return;
-        var imgObs = new MutationObserver(function(mutations) {
-          if (window.__tfInBg) return;
-          for (var mi = 0; mi < mutations.length; mi++) {
-            var added = mutations[mi].addedNodes;
-            if (!added || !added.length) continue;
-            for (var ai = 0; ai < added.length; ai++) {
-              var n = added[ai];
-              if (n && n.nodeType === 1 && n.id !== 'st-home-skeleton' && n.id !== 'st-related-skeleton') {
-                pendingImgNodes.push(n);
-              }
-            }
+    var onImgMutations = function(mutations) {
+      if (window.__tfInBg) return;
+      for (var mi = 0; mi < mutations.length; mi++) {
+        var added = mutations[mi].addedNodes;
+        if (!added || !added.length) continue;
+        for (var ai = 0; ai < added.length; ai++) {
+          var n = added[ai];
+          if (n && n.nodeType === 1 && n.id !== 'st-home-skeleton' && n.id !== 'st-related-skeleton') {
+            pendingImgNodes.push(n);
           }
-          if (pendingImgNodes.length > 0 && !imgFlushScheduled) {
-            imgFlushScheduled = true;
-            if (window.requestAnimationFrame) window.requestAnimationFrame(flushPendingImgs);
-            else setTimeout(flushPendingImgs, 16);
-          }
-        });
-        imgObs.observe(target, { childList: true, subtree: true });
-      } catch (e) {}
+        }
+      }
+      if (pendingImgNodes.length > 0 && !imgFlushScheduled) {
+        imgFlushScheduled = true;
+        if (window.requestAnimationFrame) window.requestAnimationFrame(flushPendingImgs);
+        else setTimeout(flushPendingImgs, 16);
+      }
     };
-    if (document.body) attachImgObs();
-    else document.addEventListener('DOMContentLoaded', attachImgObs, { once: true, passive: true });
+    if (window.__stRegisterFeedObserver) {
+      window.__stRegisterFeedObserver(onImgMutations);
+    } else {
+      var attachImgObs = function() {
+        try {
+          var target = document.body || document.documentElement;
+          if (!target) return;
+          var imgObs = new MutationObserver(onImgMutations);
+          imgObs.observe(target, { childList: true, subtree: true });
+        } catch (e) {}
+      };
+      if (document.body) attachImgObs();
+      else document.addEventListener('DOMContentLoaded', attachImgObs, { once: true, passive: true });
+    }
   }
 
   // Note: forward/back slide-fade animation runs exclusively in Compose graphicsLayer
@@ -327,6 +332,7 @@
           if (y > 40) sessionStorage.setItem(sKey, String(y));
           else sessionStorage.removeItem(sKey);
         }
+        if (isLite) return;
         var cache = readPageCache();
         var entry = {
           url: urlKey,

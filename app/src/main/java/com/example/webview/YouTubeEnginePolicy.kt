@@ -61,7 +61,7 @@ object YouTubeEnginePolicy {
     isWBase: Boolean = BuildConfig.IS_W_BASE,
   ) {
     webView.apply {
-      setLayerType(View.LAYER_TYPE_HARDWARE, null)
+      setLayerType(if (isWBase) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null)
       setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
       if (!isWBase) {
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -130,11 +130,14 @@ object YouTubeEnginePolicy {
   private val PREF_COOKIE_REGEX = Regex("""(?:^|;\s*)PREF=([^;]+)""")
   private val PREF_F6_REGEX = Regex("""f6=([0-9a-fA-F]+)""")
 
+  @Volatile private var lastSyncedThemeDark: Boolean? = null
+
   /**
    * Synchronizes YouTube's server-side PREF theme cookie (`f6=400` dark / `f6=80000` light)
    * before initial request or on live system theme changes so YouTube never flashes the wrong theme.
    */
   fun syncYouTubeThemeCookie(isDark: Boolean) {
+    if (lastSyncedThemeDark == isDark) return
     runCatching {
       val cm = CookieManager.getInstance()
       cm.setAcceptCookie(true)
@@ -166,6 +169,7 @@ object YouTubeEnginePolicy {
         changed = true
       }
       if (changed) cm.flush()
+      lastSyncedThemeDark = isDark
     }
   }
 
@@ -175,8 +179,26 @@ object YouTubeEnginePolicy {
    */
   fun shouldDropNonYouTubeResource(requestUrl: String?, strictLock: Boolean): Boolean {
     if (!strictLock || requestUrl.isNullOrBlank()) return false
-    // Allow inline data/blob URLs created by YouTube's HTML5 MSE video engine (zero allocation)
+    // Zero-allocation fast allow for inline data/blob URLs and hottest YouTube CDN/API prefixes
     if (requestUrl.startsWith("data:", ignoreCase = true) || requestUrl.startsWith("blob:", ignoreCase = true)) {
+      return false
+    }
+    if (
+      requestUrl.startsWith("https://i.ytimg.com/") ||
+        requestUrl.startsWith("https://i9.ytimg.com/") ||
+        requestUrl.startsWith("https://yt3.ggpht.com/") ||
+        requestUrl.startsWith("https://yt3.googleusercontent.com/") ||
+        requestUrl.startsWith("https://m.youtube.com/") ||
+        requestUrl.startsWith("https://www.youtube.com/") ||
+        requestUrl.startsWith("https://www.gstatic.com/") ||
+        requestUrl.startsWith("https://fonts.gstatic.com/") ||
+        requestUrl.startsWith("https://fonts.googleapis.com/") ||
+        requestUrl.startsWith("https://youtubei.googleapis.com/") ||
+        requestUrl.startsWith("https://jnn-pa.googleapis.com/")
+    ) {
+      return false
+    }
+    if (requestUrl.contains(".googlevideo.com/") && !requestUrl.contains("doubleclick", ignoreCase = true)) {
       return false
     }
 
@@ -187,25 +209,7 @@ object YouTubeEnginePolicy {
       if (lowerUrl.contains(blocked)) return true
     }
 
-    // Fast allow for hot YouTube video segments, APIs, scripts, fonts & thumbnails
-    if (
-      lowerUrl.contains(".googlevideo.com/") ||
-        lowerUrl.contains("://i.ytimg.com/") ||
-        lowerUrl.contains("://i9.ytimg.com/") ||
-        lowerUrl.contains("://yt3.ggpht.com/") ||
-        lowerUrl.contains("://yt3.googleusercontent.com/") ||
-        lowerUrl.contains("://m.youtube.com/") ||
-        lowerUrl.contains("://www.youtube.com/") ||
-        lowerUrl.contains("://www.gstatic.com/") ||
-        lowerUrl.contains("://fonts.gstatic.com/") ||
-        lowerUrl.contains("://fonts.googleapis.com/") ||
-        lowerUrl.contains("://youtubei.googleapis.com/") ||
-        lowerUrl.contains("://jnn-pa.googleapis.com/")
-    ) {
-      return false
-    }
-
-    // Allow YouTube & essential Google CDN/auth hosts (including regional Google auth)
+    // Allow remaining YouTube & essential Google CDN/auth hosts (including regional Google auth)
     val host = lowerUrl.toUri().host?.trimEnd('.') ?: return false
     if (host.startsWith("accounts.google.") || host.startsWith("consent.google.") || host.startsWith("myaccount.google.")) {
       return false

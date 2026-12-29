@@ -131,7 +131,37 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-sdk36
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-sdk36-v2
+
+      - name: Pre-fetch Robolectric SDK 36 runtime jar
+        run: |
+          set -euo pipefail
+          ROBO_VER="16-robolectric-13921718-i7"
+          DEST="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$ROBO_VER"
+          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$ROBO_VER"
+          mkdir -p "$DEST"
+          verify_jar() {
+            [ -s "$DEST/android-all-instrumented-$ROBO_VER.jar" ] && \
+            [ -s "$DEST/android-all-instrumented-$ROBO_VER.jar.sha512" ] && \
+            [ -s "$DEST/android-all-instrumented-$ROBO_VER.pom" ] && \
+            [ -s "$DEST/android-all-instrumented-$ROBO_VER.pom.sha512" ] && \
+            (cd "$DEST" && echo "$(cat "android-all-instrumented-$ROBO_VER.jar.sha512")  android-all-instrumented-$ROBO_VER.jar" | sha512sum -c - > /dev/null 2>&1)
+          }
+          if ! verify_jar; then
+            echo "Downloading Robolectric SDK 36 jar with retries..."
+            rm -rf "$DEST"/*
+            for f in \
+              "android-all-instrumented-$ROBO_VER.pom" \
+              "android-all-instrumented-$ROBO_VER.pom.sha512" \
+              "android-all-instrumented-$ROBO_VER.jar" \
+              "android-all-instrumented-$ROBO_VER.jar.sha512"; do
+              curl -fSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                "$BASE_URL/$f" -o "$DEST/$f"
+            done
+            verify_jar || { echo "ERROR: Downloaded Robolectric jar failed SHA-512 verification"; exit 1; }
+          else
+            echo "Robolectric SDK 36 jar already cached and verified."
+          fi
 
       - name: Run Unit Tests & Release Lint
         run: |
@@ -144,15 +174,18 @@ jobs:
               -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
               --build-cache --parallel 2>&1 | tee "$LOG_FILE"
           }
-          if ! run_verify; then
-            if grep -q "MavenArtifactFetcher" "$LOG_FILE"; then
-              echo "::warning::Transient Robolectric artifact download error detected; retrying once..."
-              sleep 5
-              run_verify
+          ATTEMPT=1
+          MAX_ATTEMPTS=3
+          until run_verify; do
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "MavenArtifactFetcher|HttpURLConnection|SocketTimeoutException|Connection reset" "$LOG_FILE"; then
+              echo "::warning::Transient Robolectric download error on attempt $ATTEMPT/$MAX_ATTEMPTS; cleaning partial cache and retrying..."
+              find "$HOME/.m2/repository/org/robolectric" -name "*.tmp" -delete 2>/dev/null || true
+              sleep $((ATTEMPT * 10))
+              ATTEMPT=$((ATTEMPT + 1))
             else
               exit 1
             fi
-          fi
+          done
 
   build-apks:
     needs: prepare-version

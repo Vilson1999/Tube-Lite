@@ -694,13 +694,14 @@ fun TubeFlowScreen(
     isAppInBackground,
   ) {
     if (
-      state.isLoaded &&
+      BuildConfig.IS_W_BASE &&
+        state.isLoaded &&
         !isAppInBackground &&
         !state.isPopupMode &&
         viewModel.isMediaPageUrl(state.currentUrl) &&
         !viewModel.isShortsUrl(state.currentUrl)
     ) {
-      kotlinx.coroutines.delay(if (BuildConfig.IS_W_BASE) 400L else 1000L)
+      kotlinx.coroutines.delay(400L)
       val targetPreloadId = 1 - mediaSlotIdRef.get()
       val targetBrowseUrl =
         state.lastBrowseUrl.takeIf { YouTubeUrlGuard.isYouTubeUrl(it) && !viewModel.isMediaPageUrl(it) }
@@ -733,7 +734,7 @@ fun TubeFlowScreen(
   }
   LaunchedEffect(isAppInBackground, state.isVideoPlaying, preloadSlotId) {
     if (isAppInBackground && !state.isVideoPlaying && preloadSlotId != null) {
-      kotlinx.coroutines.delay(if (BuildConfig.IS_W_BASE) 180_000L else 45_000L)
+      kotlinx.coroutines.delay(if (BuildConfig.IS_W_BASE) 180_000L else 10_000L)
       if (preloadSlotIdRef.get() != -1) {
         preloadSlotIdRef.set(-1)
         preloadSlotId = null
@@ -741,9 +742,9 @@ fun TubeFlowScreen(
     }
   }
 
-  // Non-aggressive periodic cache cap during long normal SonTube sessions (throttled to every 10 min)
+  // Non-aggressive periodic cache cap during long sessions on both variants (throttled to every 10 min)
   LaunchedEffect(state.currentUrl, state.isLoaded) {
-    if (BuildConfig.IS_W_BASE && state.isLoaded) {
+    if (state.isLoaded) {
       viewModel.maybePeriodicCacheCap()
     }
   }

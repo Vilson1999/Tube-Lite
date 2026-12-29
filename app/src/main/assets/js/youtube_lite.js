@@ -7,7 +7,7 @@
     '#cinematics,#cinematics-container,.ytp-cinematic-container{display:none !important;visibility:hidden !important;height:0 !important;}',
     'ytm-app-promo,ytm-open-app-button,a[href*="intent://"],ytm-pivot-bar-item-renderer .app-promo{display:none !important;}',
     'ytm-comment-thread-renderer{content-visibility:auto;contain-intrinsic-size:auto 160px;}',
-    'ytm-rich-item-renderer,ytm-video-with-context-renderer{contain:layout style paint;content-visibility:auto;contain-intrinsic-size:auto 280px;}',
+    'ytm-rich-item-renderer,ytm-video-with-context-renderer{content-visibility:auto;contain-intrinsic-size:auto 280px;}',
     'ytm-reel-shelf-renderer,ytm-reel-item-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,shorts-lockup-view-model,yt-shorts-lockup-view-model{position:relative !important;z-index:0 !important;isolation:isolate !important;}',
     'html:not([data-st-in-fs="1"]) #movie_player:not(.ytp-fullscreen):not(:fullscreen),html:not([data-st-in-fs="1"]) .html5-video-player:not(.ytp-fullscreen):not(:fullscreen){contain:layout style;}',
     'ytm-pivot-bar-renderer,ytm-mobile-topbar-renderer,tp-yt-paper-dialog,.ytp-popup,.ytp-settings-menu{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;filter:none !important;}',

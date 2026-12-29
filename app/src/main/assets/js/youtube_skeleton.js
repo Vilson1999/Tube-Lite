@@ -418,7 +418,7 @@
   var skelObserverActive = false;
 
   function needsSkeletonObserver() {
-    if (window.__tfInBg) return false;
+    if (isLite() || window.__tfInBg) return false;
     var h = document.getElementById(HOME_SKEL_ID);
     var r = document.getElementById(RELATED_SKEL_ID);
     if (h && h.classList.contains('st-skel-visible')) return true;
@@ -481,6 +481,10 @@
   }
 
   function showHomeSkeleton(forceShow) {
+    if (isLite()) {
+      hideHomeSkeleton();
+      return;
+    }
     ensureStyles();
     if (!document.body || !isBrowseFeedPath() || window.__stInFullscreen || window.__stInPopup) {
       hideHomeSkeleton();
@@ -512,6 +516,10 @@
   }
 
   function showRelatedSkeleton(forceShow) {
+    if (isLite()) {
+      hideRelatedSkeleton();
+      return;
+    }
     ensureStyles();
     if (!document.body || !isWatchPath() || isShortsPath() || window.__stInFullscreen || window.__stInPopup) {
       hideRelatedSkeleton();
@@ -543,7 +551,9 @@
   }
 
   function syncSkeletons() {
-    if (window.__tfInBg) {
+    if (isLite() || window.__tfInBg) {
+      hideHomeSkeleton();
+      hideRelatedSkeleton();
       stopSkeletonObserver();
       return;
     }

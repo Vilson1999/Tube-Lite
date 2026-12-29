@@ -52,6 +52,7 @@ object YouTubeAdBlocker {
       "/pcs/view",
       "/ptracking",
       "/instream/ad_status.js",
+      "/youtubei/v1/log_event",
     )
 
   private val FAST_AD_HINTS =
@@ -82,6 +83,7 @@ object YouTubeAdBlocker {
       "?oad=",
       "&oas=1",
       "?oas=1",
+      "/youtubei/v1/log_event",
     )
 
   private val NEVER_BLOCK_HOSTS =
@@ -108,9 +110,20 @@ object YouTubeAdBlocker {
   fun shouldBlockRequest(requestUrl: String?, pageUrl: String?, enabled: Boolean): Boolean {
     if (!enabled || requestUrl.isNullOrBlank()) return false
 
+    // Zero-allocation fast-path skip for thumbnails, avatars, and fonts
+    if (
+      requestUrl.startsWith("https://i.ytimg.com/") ||
+        requestUrl.startsWith("https://i9.ytimg.com/") ||
+        requestUrl.startsWith("https://yt3.ggpht.com/") ||
+        requestUrl.startsWith("https://yt3.googleusercontent.com/") ||
+        requestUrl.startsWith("https://fonts.gstatic.com/") ||
+        requestUrl.startsWith("https://fonts.googleapis.com/")
+    ) {
+      return false
+    }
+
     val lowerUrl = requestUrl.lowercase(Locale.ROOT)
 
-    // Fast-path skip for thumbnails, avatars, fonts, and clean video streaming chunks
     if (
       lowerUrl.contains("://i.ytimg.com/") ||
         lowerUrl.contains("://i9.ytimg.com/") ||
