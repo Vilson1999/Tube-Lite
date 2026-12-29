@@ -138,38 +138,74 @@ jobs:
           set -euo pipefail
           ROBO_VER="16-robolectric-13921718-i7"
           DEST="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$ROBO_VER"
-          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$ROBO_VER"
+          ARTIFACT_PATH="org/robolectric/android-all-instrumented/$ROBO_VER"
+          MIRRORS=(
+            "https://maven-central.storage-download.googleapis.com/maven2"
+            "https://repo.maven.apache.org/maven2"
+            "https://repo1.maven.org/maven2"
+          )
           mkdir -p "$DEST"
-          verify_jar() {
-            [ -s "$DEST/android-all-instrumented-$ROBO_VER.jar" ] && \
-            [ -s "$DEST/android-all-instrumented-$ROBO_VER.jar.sha512" ] && \
-            [ -s "$DEST/android-all-instrumented-$ROBO_VER.pom" ] && \
-            [ -s "$DEST/android-all-instrumented-$ROBO_VER.pom.sha512" ] && \
-            (cd "$DEST" && echo "$(cat "android-all-instrumented-$ROBO_VER.jar.sha512")  android-all-instrumented-$ROBO_VER.jar" | sha512sum -c - > /dev/null 2>&1)
+
+          verify_sha512() {
+            local file="$1"
+            [ -s "$DEST/$file" ] && [ -s "$DEST/$file.sha512" ] || return 1
+            local expected
+            expected="$(tr -d '[:space:]' < "$DEST/$file.sha512")"
+            [ -n "$expected" ] && \
+              (cd "$DEST" && printf '%s  %s\n' "$expected" "$file" | sha512sum -c - > /dev/null 2>&1)
           }
-          if ! verify_jar; then
-            echo "Downloading Robolectric SDK 36 jar with retries..."
-            rm -rf "$DEST"/*
-            for f in \
-              "android-all-instrumented-$ROBO_VER.pom" \
-              "android-all-instrumented-$ROBO_VER.pom.sha512" \
-              "android-all-instrumented-$ROBO_VER.jar" \
-              "android-all-instrumented-$ROBO_VER.jar.sha512"; do
-              curl -fSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
-                "$BASE_URL/$f" -o "$DEST/$f"
+
+          verify_all() {
+            verify_sha512 "android-all-instrumented-$ROBO_VER.pom" && \
+            verify_sha512 "android-all-instrumented-$ROBO_VER.jar" && \
+            jar tf "$DEST/android-all-instrumented-$ROBO_VER.jar" > /dev/null 2>&1
+          }
+
+          if ! verify_all; then
+            echo "Downloading Robolectric SDK 36 jar with mirror fallbacks..."
+            DOWNLOADED="false"
+            for mirror in "${MIRRORS[@]}"; do
+              echo "Trying mirror: $mirror"
+              rm -rf -- "${DEST:?}"/*
+              MIRROR_OK="true"
+              for f in \
+                "android-all-instrumented-$ROBO_VER.pom" \
+                "android-all-instrumented-$ROBO_VER.pom.sha512" \
+                "android-all-instrumented-$ROBO_VER.jar" \
+                "android-all-instrumented-$ROBO_VER.jar.sha512"; do
+                if ! curl -fSL --retry 4 --retry-delay 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
+                  "$mirror/$ARTIFACT_PATH/$f" -o "$DEST/$f"; then
+                  MIRROR_OK="false"
+                  break
+                fi
+              done
+              if [ "$MIRROR_OK" = "true" ] && verify_all; then
+                DOWNLOADED="true"
+                echo "Verified Robolectric SDK 36 jar from $mirror"
+                break
+              fi
+              echo "::warning::Mirror $mirror failed or produced invalid checksum; trying next mirror..."
             done
-            verify_jar || { echo "ERROR: Downloaded Robolectric jar failed SHA-512 verification"; exit 1; }
+            if [ "$DOWNLOADED" != "true" ]; then
+              echo "ERROR: Could not download a verified Robolectric SDK 36 jar from any Maven Central mirror."
+              exit 1
+            fi
           else
             echo "Robolectric SDK 36 jar already cached and verified."
           fi
+          echo "ROBO_DEP_DIR=$DEST" >> "$GITHUB_ENV"
 
       - name: Run Unit Tests & Release Lint
         run: |
           set -o pipefail
           LOG_FILE="$(mktemp)"
           trap 'rm -f "$LOG_FILE"' EXIT
+          OFFLINE_FLAG="true"
           run_verify() {
             ./gradlew :app:testDebugUnitTest :app:lintVitalRelease \
+              -Drobolectric.offline="$OFFLINE_FLAG" \
+              -Drobolectric.dependency.dir="$ROBO_DEP_DIR" \
+              -Drobolectric.dependency.repo.url="https://maven-central.storage-download.googleapis.com/maven2" \
               -PappVersionCode="${{ needs.prepare-version.outputs.app_version_code }}" \
               -PappVersionName="${{ needs.prepare-version.outputs.app_version }}" \
               --build-cache --parallel 2>&1 | tee "$LOG_FILE"
@@ -177,9 +213,10 @@ jobs:
           ATTEMPT=1
           MAX_ATTEMPTS=3
           until run_verify; do
-            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "MavenArtifactFetcher|HttpURLConnection|SocketTimeoutException|Connection reset" "$LOG_FILE"; then
-              echo "::warning::Transient Robolectric download error on attempt $ATTEMPT/$MAX_ATTEMPTS; cleaning partial cache and retrying..."
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "MavenArtifactFetcher|HttpURLConnection|SocketTimeoutException|Connection reset|offline mode|No such file" "$LOG_FILE"; then
+              echo "::warning::Transient Robolectric resolution error on attempt $ATTEMPT/$MAX_ATTEMPTS; retrying via Google Maven Central mirror..."
               find "$HOME/.m2/repository/org/robolectric" -name "*.tmp" -delete 2>/dev/null || true
+              OFFLINE_FLAG="false"
               sleep $((ATTEMPT * 10))
               ATTEMPT=$((ATTEMPT + 1))
             else
