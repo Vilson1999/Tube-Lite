@@ -755,13 +755,14 @@ fun TubeFlowScreen(
     }
   }
 
-  // Sync theme, Big Screen Grid, Data Saver, and Default Video Quality live into ALL WebView slots without reloading
+  // Sync theme, Layout Mode, Autoplay Next, Data Saver, and Default Video Quality live into ALL WebView slots without reloading
   val lastSyncedSlotScripts = remember { arrayOfNulls<String>(2) }
   var lastSyncedCookieDark by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(
     effectiveDarkTheme,
     state.settings.themeMode,
-    state.settings.gridColumns,
+    state.settings.layoutMode,
+    state.settings.autoPlayNext,
     state.settings.dataSaverMode,
     state.settings.defaultVideoQuality,
     webViewRef,
@@ -1167,9 +1168,10 @@ fun TubeFlowScreen(
       onDismiss = viewModel::closeSettings,
       onThemeModeChanged = viewModel::setThemeMode,
       onSyncSystemBarsChanged = viewModel::setSyncSystemBars,
-      onGridColumnsChanged = viewModel::setGridColumns,
+      onLayoutModeChanged = viewModel::setLayoutMode,
       onDataSaverChanged = viewModel::setDataSaverMode,
       onAudioModeChanged = viewModel::setAudioMode,
+      onAutoPlayNextChanged = viewModel::setAutoPlayNext,
       onDefaultVideoQualityChanged = viewModel::setDefaultVideoQuality,
       onCloseWhenIdleChanged = viewModel::setCloseWhenIdleInBackground,
       onAdBlockEnabledChanged = viewModel::setAdBlockEnabled,

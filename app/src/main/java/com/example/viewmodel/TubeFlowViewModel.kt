@@ -359,9 +359,8 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     persistSettings { it.copy(syncSystemBars = enabled) }
   }
 
-  fun setGridColumns(columns: Int) {
-    val safeCols = com.example.webview.BigScreenModeScripts.sanitizeGridColumns(columns)
-    persistSettings { it.copy(gridColumns = safeCols) }
+  fun setLayoutMode(mode: com.example.data.LayoutMode) {
+    persistSettings { it.copy(layoutMode = mode) }
     _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 
@@ -411,6 +410,11 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
 
   fun setBPlayFromWeb(enabled: Boolean) {
     persistSettings { it.copy(backgroundPlayback = true) }
+    _webCommands.tryEmit(WebCommand.RefreshInjection)
+  }
+
+  fun setAutoPlayNext(enabled: Boolean) {
+    persistSettings { it.copy(autoPlayNext = enabled) }
     _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 

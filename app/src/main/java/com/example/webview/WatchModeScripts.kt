@@ -13,7 +13,7 @@ object WatchModeScripts {
 
   fun buildStatePatch(settings: AppSettings): String {
     val q = if (BuildConfig.IS_W_BASE) settings.defaultVideoQuality.playerLevel else "medium"
-    return """(function(){window.__stAudio=${settings.audioMode};window.__stBPlay=${settings.backgroundPlayback};window.__stDataSaver=${settings.dataSaverMode};window.__stQuality='$q';if(window.__stSyncWatchUI)window.__stSyncWatchUI();})();"""
+    return """(function(){window.__stAudio=${settings.audioMode};window.__stBPlay=${settings.backgroundPlayback};window.__stAutoPlayNext=${settings.autoPlayNext};window.__stDataSaver=${settings.dataSaverMode};window.__stQuality='$q';if(window.__stSyncWatchUI)window.__stSyncWatchUI();})();"""
   }
 
   fun buildBackgroundTransition(inBackground: Boolean): String {
@@ -204,6 +204,7 @@ object WatchModeScripts {
     initialAudioMode: Boolean,
     initialBPlay: Boolean,
     initialDataSaver: Boolean = false,
+    initialAutoPlayNext: Boolean = true,
   ): String {
     val unstickHelpers = JsScriptLoader.load("youtube_watch_unstick.js")
     return JsScriptLoader.loadWithReplacements(
@@ -211,6 +212,7 @@ object WatchModeScripts {
       mapOf(
         "__INIT_AUDIO__" to initialAudioMode.toString(),
         "__INIT_BPLAY__" to initialBPlay.toString(),
+        "__INIT_AUTOPLAY__" to initialAutoPlayNext.toString(),
         "__INIT_DATASAVER__" to initialDataSaver.toString(),
         "/*__ST_UNSTICK_HELPERS__*/" to unstickHelpers,
       ),

@@ -1,5 +1,5 @@
 (function(){
-  window.__stGridCols = __INIT_GRID_COLS__;
+  window.__stLandscapeMode = __INIT_LANDSCAPE__;
   if (window.__stBigScreenInstalled) {
     if (window.__stSyncBigScreen) window.__stSyncBigScreen();
     return;
@@ -13,19 +13,281 @@
   var resizeTimer = null;
   var delayedTimer = null;
 
+  var isDispatchingOrientation = false;
+  var currentSpoofedLandscape = null;
+  var origOrientationDesc = null;
+  var origScreenOrientation = null;
+  var origScreenOrientationDesc = null;
+  var origScreenDims = null;
+  var origMatchMedia = null;
+  var spoofedMqlEntries = [];
+  var fakeScreenOrientationListeners = {};
+  var fakeScreenOrientation = null;
+
+  function captureOriginalOrientationApis() {
+    if (origScreenDims) return;
+    try { origOrientationDesc = Object.getOwnPropertyDescriptor(window, 'orientation') || null; } catch (e) {}
+    try {
+      origScreenOrientation = (window.screen && window.screen.orientation) ? window.screen.orientation : null;
+      origScreenOrientationDesc = window.screen ? (Object.getOwnPropertyDescriptor(window.screen, 'orientation') || null) : null;
+    } catch (e) {}
+    var sw = (window.screen && typeof window.screen.width === 'number') ? window.screen.width : 360;
+    var sh = (window.screen && typeof window.screen.height === 'number') ? window.screen.height : 800;
+    var aw = (window.screen && typeof window.screen.availWidth === 'number') ? window.screen.availWidth : sw;
+    var ah = (window.screen && typeof window.screen.availHeight === 'number') ? window.screen.availHeight : sh;
+    origScreenDims = {
+      width: sw,
+      height: sh,
+      availWidth: aw,
+      availHeight: ah,
+      widthDesc: null,
+      heightDesc: null,
+      availWidthDesc: null,
+      availHeightDesc: null,
+    };
+    try { origScreenDims.widthDesc = Object.getOwnPropertyDescriptor(window.screen, 'width') || null; } catch (e) {}
+    try { origScreenDims.heightDesc = Object.getOwnPropertyDescriptor(window.screen, 'height') || null; } catch (e) {}
+    try { origScreenDims.availWidthDesc = Object.getOwnPropertyDescriptor(window.screen, 'availWidth') || null; } catch (e) {}
+    try { origScreenDims.availHeightDesc = Object.getOwnPropertyDescriptor(window.screen, 'availHeight') || null; } catch (e) {}
+    try { origMatchMedia = (typeof window.matchMedia === 'function') ? window.matchMedia.bind(window) : null; } catch (e) {}
+  }
+
+  function makeFakeOrientationEvent(type) {
+    try { return new Event(type); } catch (e) { return { type: type }; }
+  }
+
+  function dispatchFakeScreenOrientationChange() {
+    var ev = makeFakeOrientationEvent('change');
+    if (fakeScreenOrientation && typeof fakeScreenOrientation.onchange === 'function') {
+      try { fakeScreenOrientation.onchange(ev); } catch (e) {}
+    }
+    var list = fakeScreenOrientationListeners['change'];
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++) {
+        try { list[i].call(fakeScreenOrientation, ev); } catch (e) {}
+      }
+    }
+  }
+
+  function ensureFakeScreenOrientation() {
+    if (fakeScreenOrientation) return fakeScreenOrientation;
+    fakeScreenOrientation = {
+      type: 'landscape-primary',
+      angle: 90,
+      onchange: null,
+      lock: function() { return Promise.resolve(); },
+      unlock: function() {},
+      addEventListener: function(type, fn) {
+        if (!type || typeof fn !== 'function') return;
+        if (!fakeScreenOrientationListeners[type]) fakeScreenOrientationListeners[type] = [];
+        if (fakeScreenOrientationListeners[type].indexOf(fn) === -1) {
+          fakeScreenOrientationListeners[type].push(fn);
+        }
+      },
+      removeEventListener: function(type, fn) {
+        var list = fakeScreenOrientationListeners[type];
+        if (!list) return;
+        var idx = list.indexOf(fn);
+        if (idx !== -1) list.splice(idx, 1);
+      },
+      dispatchEvent: function(ev) {
+        if (!ev || !ev.type) return true;
+        if (ev.type === 'change' && typeof fakeScreenOrientation.onchange === 'function') {
+          try { fakeScreenOrientation.onchange(ev); } catch (e) {}
+        }
+        var list = fakeScreenOrientationListeners[ev.type];
+        if (list) {
+          for (var i = 0; i < list.length; i++) {
+            try { list[i].call(fakeScreenOrientation, ev); } catch (e) {}
+          }
+        }
+        return true;
+      },
+    };
+    return fakeScreenOrientation;
+  }
+
+  function computeSpoofedOrientationMatch(query, landscape) {
+    if (!query || typeof query !== 'string') return null;
+    var q = query.toLowerCase();
+    var hasLand = /orientation\s*:\s*landscape/.test(q);
+    var hasPort = /orientation\s*:\s*portrait/.test(q);
+    if (hasLand && !hasPort) return !!landscape;
+    if (hasPort && !hasLand) return !landscape;
+    return null;
+  }
+
+  function installSpoofedMatchMedia() {
+    if (!origMatchMedia) return;
+    window.matchMedia = function(query) {
+      var realMql = origMatchMedia(query);
+      var initialOverride = computeSpoofedOrientationMatch(query, isLandscapeRequested());
+      if (initialOverride === null) return realMql;
+
+      var entry = {
+        query: query,
+        lastMatches: initialOverride,
+        listeners: [],
+        legacyListeners: [],
+        onchange: null,
+      };
+      spoofedMqlEntries.push(entry);
+      if (spoofedMqlEntries.length > 64) spoofedMqlEntries.shift();
+
+      var proxyMql = {
+        get matches() {
+          var ov = computeSpoofedOrientationMatch(query, currentSpoofedLandscape === true);
+          return ov === null ? (realMql ? realMql.matches : false) : ov;
+        },
+        get media() { return (realMql && realMql.media) ? realMql.media : String(query); },
+        get onchange() { return entry.onchange; },
+        set onchange(fn) { entry.onchange = (typeof fn === 'function') ? fn : null; },
+        addEventListener: function(type, fn) {
+          if (type === 'change' && typeof fn === 'function' && entry.listeners.indexOf(fn) === -1) {
+            entry.listeners.push(fn);
+          }
+        },
+        removeEventListener: function(type, fn) {
+          if (type !== 'change') return;
+          var idx = entry.listeners.indexOf(fn);
+          if (idx !== -1) entry.listeners.splice(idx, 1);
+        },
+        addListener: function(fn) {
+          if (typeof fn === 'function' && entry.legacyListeners.indexOf(fn) === -1) {
+            entry.legacyListeners.push(fn);
+          }
+        },
+        removeListener: function(fn) {
+          var idx = entry.legacyListeners.indexOf(fn);
+          if (idx !== -1) entry.legacyListeners.splice(idx, 1);
+        },
+        dispatchEvent: function() { return true; },
+      };
+      entry.mql = proxyMql;
+      return proxyMql;
+    };
+  }
+
+  function notifySpoofedMatchMedia(landscape) {
+    for (var i = 0; i < spoofedMqlEntries.length; i++) {
+      var entry = spoofedMqlEntries[i];
+      var nextMatches = computeSpoofedOrientationMatch(entry.query, landscape);
+      if (nextMatches === null || nextMatches === entry.lastMatches) continue;
+      entry.lastMatches = nextMatches;
+      var ev = { matches: nextMatches, media: entry.query, type: 'change' };
+      if (typeof entry.onchange === 'function') {
+        try { entry.onchange(ev); } catch (e) {}
+      }
+      for (var li = 0; li < entry.listeners.length; li++) {
+        try { entry.listeners[li].call(entry.mql, ev); } catch (e) {}
+      }
+      for (var gi = 0; gi < entry.legacyListeners.length; gi++) {
+        try { entry.legacyListeners[gi].call(entry.mql, ev); } catch (e) {}
+      }
+    }
+  }
+
+  function restoreDescriptor(target, prop, savedDesc) {
+    if (!target) return;
+    try {
+      if (savedDesc) Object.defineProperty(target, prop, savedDesc);
+      else delete target[prop];
+    } catch (e) {}
+  }
+
+  function fireOrientationEvents(landscape) {
+    isDispatchingOrientation = true;
+    try {
+      notifySpoofedMatchMedia(landscape);
+      if (landscape) {
+        dispatchFakeScreenOrientationChange();
+      } else if (origScreenOrientation && typeof origScreenOrientation.dispatchEvent === 'function') {
+        try { origScreenOrientation.dispatchEvent(makeFakeOrientationEvent('change')); } catch (e) {}
+      }
+      try { window.dispatchEvent(makeFakeOrientationEvent('orientationchange')); } catch (e) {}
+      try { window.dispatchEvent(makeFakeOrientationEvent('resize')); } catch (e) {}
+    } finally {
+      isDispatchingOrientation = false;
+    }
+  }
+
   function isShortsPlayerPage() {
     return (location.pathname || '').indexOf('/shorts') === 0;
   }
 
-  function getSelectedGridCols() {
-    var c = Number(window.__stGridCols);
-    return (c === 2 || c === 3) ? c : 1;
+  function isLandscapeRequested() {
+    return window.__stLandscapeMode === true;
   }
 
-  function getDeviceTierForCols(cols) {
-    if (cols === 3) return 'big_tablet';
-    if (cols === 2) return 'small_tablet';
-    return 'mobile';
+  function applySpoofedOrientation(wantLandscape) {
+    var root = document.documentElement;
+    if (root) {
+      var modeAttr = wantLandscape ? 'landscape' : 'portrait';
+      if (root.getAttribute('data-st-device-mode') !== modeAttr) {
+        root.setAttribute('data-st-device-mode', modeAttr);
+      }
+    }
+    if (currentSpoofedLandscape === wantLandscape) return;
+    captureOriginalOrientationApis();
+    currentSpoofedLandscape = wantLandscape;
+
+    if (wantLandscape) {
+      var landW = Math.max(origScreenDims.width, origScreenDims.height);
+      var landH = Math.min(origScreenDims.width, origScreenDims.height);
+      var availW = Math.max(origScreenDims.availWidth, origScreenDims.availHeight);
+      var availH = Math.min(origScreenDims.availWidth, origScreenDims.availHeight);
+      try {
+        Object.defineProperty(window, 'orientation', {
+          configurable: true,
+          enumerable: true,
+          get: function() { return 90; },
+        });
+      } catch (e) {}
+      try {
+        if (window.screen) {
+          Object.defineProperty(window.screen, 'orientation', {
+            configurable: true,
+            enumerable: true,
+            get: function() { return ensureFakeScreenOrientation(); },
+          });
+          Object.defineProperty(window.screen, 'width', {
+            configurable: true,
+            enumerable: true,
+            get: function() { return landW; },
+          });
+          Object.defineProperty(window.screen, 'height', {
+            configurable: true,
+            enumerable: true,
+            get: function() { return landH; },
+          });
+          Object.defineProperty(window.screen, 'availWidth', {
+            configurable: true,
+            enumerable: true,
+            get: function() { return availW; },
+          });
+          Object.defineProperty(window.screen, 'availHeight', {
+            configurable: true,
+            enumerable: true,
+            get: function() { return availH; },
+          });
+        }
+      } catch (e) {}
+      installSpoofedMatchMedia();
+      fireOrientationEvents(true);
+    } else {
+      restoreDescriptor(window, 'orientation', origOrientationDesc);
+      if (window.screen) {
+        restoreDescriptor(window.screen, 'orientation', origScreenOrientationDesc);
+        restoreDescriptor(window.screen, 'width', origScreenDims.widthDesc);
+        restoreDescriptor(window.screen, 'height', origScreenDims.heightDesc);
+        restoreDescriptor(window.screen, 'availWidth', origScreenDims.availWidthDesc);
+        restoreDescriptor(window.screen, 'availHeight', origScreenDims.availHeightDesc);
+      }
+      if (origMatchMedia) {
+        try { window.matchMedia = origMatchMedia; } catch (e) {}
+      }
+      fireOrientationEvents(false);
+    }
   }
 
   function isWatchPage() {
@@ -217,150 +479,8 @@
       '  position:static !important;inset:auto !important;aspect-ratio:1 / 1 !important;border-radius:50% !important;width:100% !important;height:100% !important;object-fit:cover !important;',
       '}',
       'html[data-st-shorts-single-row="1"] [data-st-shorts-shelf="1"] .reel-shelf-expand,html[data-st-shorts-single-row="1"] [data-st-shorts-shelf="1"] .ytGridShelfViewModelGridShelfExpandButton,html[data-st-shorts-single-row="1"] ytm-reel-shelf-renderer .reel-shelf-expand{display:none !important;}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-single-list="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-renderer #contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-renderer .rich-grid-contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-item-section-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-item-section-renderer > #contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-item-section-renderer .item-section-renderer-contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-watch-next-secondary-results-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-watch-next-secondary-results-renderer #contents {',
-      '  display:grid !important;flex-direction:unset !important;flex-wrap:unset !important;',
-      '  grid-template-columns:repeat(2,minmax(0,1fr)) !important;grid-auto-flow:row !important;align-items:start !important;',
-      '  gap:12px 8px !important;padding:0 8px 14px 8px !important;width:100% !important;max-width:100% !important;box-sizing:border-box !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-single-list="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-renderer #contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-renderer .rich-grid-contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-item-section-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-item-section-renderer > #contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-item-section-renderer .item-section-renderer-contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-watch-next-secondary-results-renderer > lazy-list,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-watch-next-secondary-results-renderer #contents {',
-      '  display:grid !important;flex-direction:unset !important;flex-wrap:unset !important;',
-      '  grid-template-columns:repeat(3,minmax(0,1fr)) !important;grid-auto-flow:row !important;align-items:start !important;',
-      '  gap:12px 6px !important;padding:0 6px 14px 6px !important;width:100% !important;max-width:100% !important;box-sizing:border-box !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-item-section-renderer > lazy-list[data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-item-section-renderer > lazy-list[data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-item-section-renderer > #contents[data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-item-section-renderer > #contents[data-st-grid-flatten="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-row:not([data-st-shorts-shelf="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-row:not([data-st-shorts-shelf="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-row:not([data-st-shorts-shelf="1"]) > #contents,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-row:not([data-st-shorts-shelf="1"]) > #contents {',
-      '  display:contents !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-single-list="1"][data-st-list-cols="2"] {',
-      '  display:grid !important;flex-direction:unset !important;flex-wrap:unset !important;',
-      '  grid-template-columns:repeat(2,minmax(0,1fr)) !important;align-items:start !important;',
-      '  gap:12px 8px !important;padding:0 8px 14px 8px !important;',
-      '}',
-      'html[data-st-single-poster="1"] [data-st-single-list="1"][data-st-list-cols="1"] {',
-      '  display:flex !important;flex-direction:column !important;flex-wrap:nowrap !important;',
-      '  grid-template-columns:minmax(0,1fr) !important;gap:0 !important;padding:0 !important;',
-      '}',
-      'html[data-st-single-poster="1"] [data-st-single-list="1"][data-st-list-cols="1"] > [data-st-poster-card="1"] {',
-      '  grid-column:1 / -1 !important;margin:0 0 14px 0 !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-single-list="1"] > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-single-list="1"] > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-renderer #contents > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]):not(ytm-rich-grid-row),',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-renderer #contents > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]):not(ytm-rich-grid-row),',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-grid-renderer .rich-grid-contents > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]):not(ytm-rich-grid-row),',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-grid-renderer .rich-grid-contents > :not([data-st-poster-card="1"]):not([data-st-grid-flatten="1"]):not(ytm-rich-grid-row),',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-shorts-shelf="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-shorts-shelf="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-section-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-section-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-reel-shelf-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-reel-shelf-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-continuation-item-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-continuation-item-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-compact-channel-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-compact-channel-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-chip-cloud-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-chip-cloud-renderer {',
-      '  grid-column:1 / -1 !important;width:100% !important;min-width:0 !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-rich-item-renderer:not([is-slim-media]):not([data-st-shorts-shelf="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-rich-item-renderer:not([is-slim-media]):not([data-st-shorts-shelf="1"]),',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-video-with-context-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-video-with-context-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-compact-video-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-compact-video-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-compact-radio-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-compact-radio-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-compact-playlist-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-compact-playlist-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-radio-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-radio-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] ytm-playlist-renderer,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] ytm-playlist-renderer {',
-      '  grid-column:auto !important;margin:0 !important;width:100% !important;min-width:0 !important;max-width:100% !important;box-sizing:border-box !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-single-list="1"] [data-st-poster-card="1"] [data-st-poster-card="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-single-list="1"] [data-st-poster-card="1"] [data-st-poster-card="1"] {',
-      '  width:100% !important;margin:0 !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .media-item-thumbnail-container,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .compact-media-item-image,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] [data-st-poster-thumb="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] yt-thumbnail-view-model {',
-      '  border-radius:8px !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .media-item-thumbnail-container,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .compact-media-item-image,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] [data-st-poster-thumb="1"],',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] yt-thumbnail-view-model {',
-      '  border-radius:10px !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .media-item-info,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .media-item-info,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .details,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .details,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .compact-media-item-metadata,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .compact-media-item-metadata,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .yt-lockup-view-model__metadata,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .yt-lockup-view-model__metadata {',
-      '  padding:8px 2px 2px 2px !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] ytm-profile-icon,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] yt-avatar-shape,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .media-channel {',
-      '  width:32px !important;height:32px !important;min-width:32px !important;flex:0 0 32px !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] ytm-profile-icon,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] yt-avatar-shape,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .media-channel {',
-      '  width:28px !important;height:28px !important;min-width:28px !important;flex:0 0 28px !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .media-item-headline,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .compact-media-item-headline {',
-      '  font-size:13.5px !important;line-height:1.3 !important;display:-webkit-box !important;-webkit-line-clamp:2 !important;-webkit-box-orient:vertical !important;overflow:hidden !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .media-item-headline,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .compact-media-item-headline {',
-      '  font-size:12.5px !important;line-height:1.28 !important;display:-webkit-box !important;-webkit-line-clamp:2 !important;-webkit-box-orient:vertical !important;overflow:hidden !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .subhead,',
-      'html[data-st-single-poster="1"][data-st-device-tier="small_tablet"] [data-st-poster-card="1"] .ytm-badge-and-byline-renderer {',
-      '  font-size:11.5px !important;line-height:1.3 !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .subhead,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .ytm-badge-and-byline-renderer {',
-      '  font-size:11px !important;line-height:1.28 !important;',
-      '}',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .media-item-menu,',
-      'html[data-st-single-poster="1"][data-st-device-tier="big_tablet"] [data-st-poster-card="1"] .compact-media-item-menu {',
-      '  width:24px !important;min-width:24px !important;margin:0 !important;padding:0 0 0 2px !important;',
-      '}'
+      'html[data-st-device-mode="landscape"] #player-container-id,html[data-st-device-mode="landscape"] #movie_player,html[data-st-device-mode="landscape"] .html5-video-player{width:100% !important;max-width:100% !important;aspect-ratio:16 / 9 !important;}',
+      'html[data-st-device-mode="landscape"] [data-st-single-list="1"] > [data-st-poster-card="1"]{width:100% !important;max-width:100% !important;}'
     ].join('');
     (document.head || document.documentElement).appendChild(s);
   }
@@ -932,75 +1052,17 @@
     clearStaleShortsRowAttrs();
   }
 
-  function clearGridFlattenAttrs() {
-    var flattened = document.querySelectorAll('[data-st-grid-flatten="1"]');
-    for (var fi = 0; fi < flattened.length; fi++) {
-      flattened[fi].removeAttribute('data-st-grid-flatten');
-    }
-  }
-
-  function isNonGridVideoChild(el) {
-    if (!el || !el.tagName) return true;
-    var tag = el.tagName.toLowerCase();
-    if (
-      tag === 'ytm-reel-shelf-renderer' || tag === 'ytm-rich-shelf-renderer' ||
-      tag === 'ytm-rich-section-renderer' || tag === 'ytm-compact-channel-renderer' ||
-      tag === 'ytm-chip-cloud-renderer' || tag === 'ytm-feed-filter-chip-bar-renderer' ||
-      tag === 'ytm-continuation-item-renderer' || tag === 'ytm-message-renderer' ||
-      tag === 'ytm-search-pyv-renderer' || tag === 'ytm-promoted-sparkles-web-renderer' ||
-      tag === 'ytm-banner-promo-renderer' || tag === 'ytm-shelf-renderer' ||
-      tag === 'style' || tag === 'script' || tag === 'template'
-    ) return true;
-    return isShortElement(el) || !!(el.querySelector && el.querySelector('ytm-reel-shelf-renderer, grid-shelf-view-model, ytm-chip-cloud-renderer, ytm-compact-channel-renderer, ytm-search-pyv-renderer, ytm-promoted-sparkles-web-renderer'));
-  }
-
-  function extractSingleVideoCardFromWrapper(wrapper) {
-    if (!wrapper || isNonGridVideoChild(wrapper)) return null;
-    var inner = wrapper;
-    var unwrapNodes = [];
-    for (var d = 0; d < 3; d++) {
-      var kids = inner.children;
-      if (!kids || kids.length === 0) return null;
-      var meaningful = [];
-      for (var i = 0; i < kids.length; i++) {
-        var ch = kids[i];
-        if (!ch || !ch.tagName) continue;
-        var ct = ch.tagName.toLowerCase();
-        if (ct === 'style' || ct === 'script' || ct === 'template') continue;
-        meaningful.push(ch);
-      }
-      if (meaningful.length !== 1) return null;
-      var only = meaningful[0];
-      var ot = only.tagName.toLowerCase();
-      if (VIDEO_CARD_TAGS[ot] && !isShortElement(only)) {
-        unwrapNodes.push(inner);
-        return { card: only, unwrap: unwrapNodes };
-      }
-      if (ot === 'lazy-list' || ot === 'div' || ot === 'ytm-rich-grid-row') {
-        unwrapNodes.push(inner);
-        inner = only;
-        continue;
-      }
-      return null;
-    }
-    return null;
-  }
-
   function scanSinglePosterCards() {
     if (!document.body) return;
-    var cols = getSelectedGridCols();
-    if (cols === 1) clearGridFlattenAttrs();
-
     var candidateLists = document.querySelectorAll(
       'ytm-rich-grid-renderer #contents, ytm-rich-grid-renderer .rich-grid-contents, ytm-rich-grid-renderer > lazy-list, ytm-section-list-renderer > lazy-list, ytm-item-section-renderer > lazy-list, ytm-item-section-renderer > #contents, ytm-item-section-renderer .item-section-renderer-contents, ytm-watch-next-secondary-results-renderer > lazy-list, ytm-watch-next-secondary-results-renderer #contents'
     );
     for (var j = 0; j < candidateLists.length; j++) {
       var list = candidateLists[j];
       if (!list || isInsideExcludedSection(list)) continue;
-      if (list.getAttribute('data-st-grid-flatten') === '1' || list.getAttribute('data-st-shorts-row') === '1' || list.closest('[data-st-shorts-shelf="1"]')) continue;
+      if (list.getAttribute('data-st-shorts-row') === '1' || list.closest('[data-st-shorts-shelf="1"]')) continue;
       if (isWatchPage() && !list.closest('ytm-watch-next-secondary-results-renderer, #related')) {
         if (list.hasAttribute('data-st-single-list')) list.removeAttribute('data-st-single-list');
-        if (list.hasAttribute('data-st-list-cols')) list.removeAttribute('data-st-list-cols');
         continue;
       }
       var kids = list.children;
@@ -1012,38 +1074,6 @@
         var ctag = child.tagName.toLowerCase();
         if (isShortElement(child) || (child.querySelector && child.querySelector('ytm-reel-shelf-renderer, grid-shelf-view-model'))) {
           if (child.hasAttribute('data-st-poster-card')) child.removeAttribute('data-st-poster-card');
-          if (child.hasAttribute('data-st-grid-flatten')) child.removeAttribute('data-st-grid-flatten');
-          continue;
-        }
-        if (ctag === 'ytm-rich-grid-row' && cols > 1) {
-          var rowCards = child.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-compact-video-renderer, yt-lockup-view-model, ytm-lockup-view-model');
-          if (rowCards.length > 0 && !child.querySelector('ytm-reel-shelf-renderer, ytm-chip-cloud-renderer')) {
-            if (child.getAttribute('data-st-grid-flatten') !== '1') child.setAttribute('data-st-grid-flatten', '1');
-            var rcContents = child.querySelector(':scope > #contents');
-            if (rcContents && rcContents.getAttribute('data-st-grid-flatten') !== '1') rcContents.setAttribute('data-st-grid-flatten', '1');
-            for (var rci = 0; rci < rowCards.length; rci++) {
-              if (!isShortElement(rowCards[rci])) {
-                if (rowCards[rci].getAttribute('data-st-poster-card') !== '1') rowCards[rci].setAttribute('data-st-poster-card', '1');
-                upgradeThumbnailSharpness(rowCards[rci]);
-                regularVideoCount++;
-              }
-            }
-          }
-          continue;
-        }
-        if ((ctag === 'ytm-item-section-renderer' || ctag === 'ytm-rich-section-renderer') && cols > 1) {
-          var unwrapped = (ctag === 'ytm-item-section-renderer') ? extractSingleVideoCardFromWrapper(child) : null;
-          if (unwrapped && unwrapped.card) {
-            for (var uwi = 0; uwi < unwrapped.unwrap.length; uwi++) {
-              var uw = unwrapped.unwrap[uwi];
-              if (uw.getAttribute('data-st-grid-flatten') !== '1') uw.setAttribute('data-st-grid-flatten', '1');
-            }
-            if (unwrapped.card.getAttribute('data-st-poster-card') !== '1') unwrapped.card.setAttribute('data-st-poster-card', '1');
-            upgradeThumbnailSharpness(unwrapped.card);
-            regularVideoCount++;
-          } else if (child.hasAttribute('data-st-grid-flatten')) {
-            child.removeAttribute('data-st-grid-flatten');
-          }
           continue;
         }
         if (VIDEO_CARD_TAGS[ctag] || hasRegularWatchLink(child)) {
@@ -1058,7 +1088,6 @@
       } else {
         if (list.hasAttribute('data-st-single-list')) list.removeAttribute('data-st-single-list');
       }
-      if (list.hasAttribute('data-st-list-cols')) list.removeAttribute('data-st-list-cols');
     }
 
     var deferThumbUpgrade = isVideoStartingOnWatch();
@@ -1074,30 +1103,6 @@
       if (card.closest('ytm-horizontal-list-renderer, yt-horizontal-list-renderer, ytm-reel-shelf-renderer, [data-st-shorts-shelf="1"], [data-st-shorts-row="1"]')) continue;
       if (card.getAttribute('data-st-poster-card') !== '1') cardsToMark.push(card);
       if (!deferThumbUpgrade) upgradeThumbnailSharpness(card);
-
-      // Force parent container holding >=2 sibling video cards into a grid when 2/3 grid is selected
-      if (cols > 1 && card.parentElement) {
-        var par = card.parentElement;
-        var pTag = (par.tagName || '').toLowerCase();
-        if (
-          pTag !== 'body' && pTag !== 'ytm-app' &&
-          par.getAttribute('data-st-grid-flatten') !== '1' &&
-          par.getAttribute('data-st-single-list') !== '1' &&
-          par.getAttribute('data-st-shorts-row') !== '1' &&
-          par.children && par.children.length >= 2
-        ) {
-          var sibCards = 0;
-          for (var si = 0; si < par.children.length; si++) {
-            var sc = par.children[si];
-            if (sc && sc.tagName && VIDEO_CARD_TAGS[sc.tagName.toLowerCase()] && !isShortElement(sc)) {
-              sibCards++;
-              if (sibCards >= 2) break;
-            }
-          }
-          if (sibCards >= 2) par.setAttribute('data-st-single-list', '1');
-        }
-      }
-
       if (card.getAttribute('data-st-poster-scanned') === '1') continue;
       scannedToMark.push(card);
     }
@@ -1120,8 +1125,7 @@
     if (isShortsPlayerPage()) {
       if (root.hasAttribute('data-st-shorts-single-row')) root.removeAttribute('data-st-shorts-single-row');
       if (root.hasAttribute('data-st-single-poster')) root.removeAttribute('data-st-single-poster');
-      if (root.hasAttribute('data-st-grid-cols')) root.removeAttribute('data-st-grid-cols');
-      if (root.hasAttribute('data-st-device-tier')) root.removeAttribute('data-st-device-tier');
+      applySpoofedOrientation(false);
       return;
     }
 
@@ -1133,12 +1137,8 @@
       scanShortsSingleRow();
     }
 
-    var cols = getSelectedGridCols();
-    var nextCols = String(cols);
-    var nextTier = getDeviceTierForCols(cols);
     if (root.getAttribute('data-st-single-poster') !== '1') root.setAttribute('data-st-single-poster', '1');
-    if (root.getAttribute('data-st-grid-cols') !== nextCols) root.setAttribute('data-st-grid-cols', nextCols);
-    if (root.getAttribute('data-st-device-tier') !== nextTier) root.setAttribute('data-st-device-tier', nextTier);
+    applySpoofedOrientation(isLandscapeRequested());
     scanSinglePosterCards();
   }
 
@@ -1160,8 +1160,8 @@
   }
 
   applyBigScreenMode(true);
-  window.addEventListener('resize', function() { scheduleSync(false); }, { passive: true });
-  window.addEventListener('orientationchange', function() { scheduleSync(false); }, { passive: true });
+  window.addEventListener('resize', function() { if (!isDispatchingOrientation) scheduleSync(false); }, { passive: true });
+  window.addEventListener('orientationchange', function() { if (!isDispatchingOrientation) scheduleSync(false); }, { passive: true });
   ['yt-navigate-finish', 'yt-page-data-updated', 'popstate', 'DOMContentLoaded', 'load'].forEach(function(ev) {
     window.addEventListener(ev, function() {
       if (ev === 'yt-navigate-finish') highPriorityThumbCount = 0;

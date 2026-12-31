@@ -1,31 +1,27 @@
 package com.example.webview
 
+import com.example.data.LayoutMode
+
 /**
- * Single Poster View & Shorts Single-Row layout script wrapper:
+ * Single Poster View, Shorts Single-Row, and Portrait/Landscape orientation spoofing wrapper:
  * Loads the full DOM/CSS implementation from `assets/js/youtube_bigscreen.js`.
  */
 object BigScreenModeScripts {
 
-  fun sanitizeGridColumns(columns: Int): Int =
-    if (columns in 1..3) columns else 1
+  fun sanitizeLayoutMode(mode: LayoutMode?): LayoutMode = mode ?: LayoutMode.PORTRAIT
 
-  fun tierForColumns(columns: Int): String =
-    when (sanitizeGridColumns(columns)) {
-      3 -> "big_tablet"
-      2 -> "small_tablet"
-      else -> "mobile"
-    }
+  fun isLandscape(mode: LayoutMode?): Boolean = sanitizeLayoutMode(mode) == LayoutMode.LANDSCAPE
 
-  fun buildStatePatch(columns: Int): String {
-    val safeCols = sanitizeGridColumns(columns)
-    return """(function(){window.__stGridCols=$safeCols;if(window.__stSyncBigScreen)window.__stSyncBigScreen();})();"""
+  fun buildStatePatch(mode: LayoutMode): String {
+    val landscape = isLandscape(mode)
+    return """(function(){window.__stLandscapeMode=$landscape;if(window.__stSyncBigScreen)window.__stSyncBigScreen();})();"""
   }
 
-  fun buildGridScript(initialColumns: Int = 1): String {
-    val safeCols = sanitizeGridColumns(initialColumns)
+  fun buildLayoutScript(mode: LayoutMode = LayoutMode.PORTRAIT): String {
+    val landscape = isLandscape(mode)
     return JsScriptLoader.loadWithReplacements(
       "youtube_bigscreen.js",
-      mapOf("__INIT_GRID_COLS__" to safeCols.toString()),
+      mapOf("__INIT_LANDSCAPE__" to landscape.toString()),
     )
   }
 }

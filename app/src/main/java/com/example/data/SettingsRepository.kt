@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -27,7 +26,7 @@ class SettingsRepository(private val context: Context) {
     val SAVED_ACCOUNT_EMAIL = stringPreferencesKey("saved_account_email")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val SYNC_SYSTEM_BARS = booleanPreferencesKey("sync_system_bars")
-    val GRID_COLUMNS = intPreferencesKey("grid_columns")
+    val LAYOUT_MODE = stringPreferencesKey("layout_mode")
 
     val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
     val SKIP_VIDEO_ADS = booleanPreferencesKey("skip_video_ads")
@@ -37,6 +36,7 @@ class SettingsRepository(private val context: Context) {
 
     val AUDIO_MODE = booleanPreferencesKey("audio_mode")
     val BACKGROUND_PLAYBACK = booleanPreferencesKey("b_play_enabled")
+    val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
     val CLOSE_WHEN_IDLE_BG = booleanPreferencesKey("close_when_idle_bg")
     val DATA_SAVER_MODE = booleanPreferencesKey("data_saver_mode")
     val DEFAULT_VIDEO_QUALITY = stringPreferencesKey("default_video_quality")
@@ -95,8 +95,7 @@ class SettingsRepository(private val context: Context) {
       prefs[Keys.SAVED_ACCOUNT_EMAIL] = settings.savedAccountEmail
       prefs[Keys.THEME_MODE] = settings.themeMode.name
       prefs[Keys.SYNC_SYSTEM_BARS] = settings.syncSystemBars
-      prefs[Keys.GRID_COLUMNS] =
-        com.example.webview.BigScreenModeScripts.sanitizeGridColumns(settings.gridColumns)
+      prefs[Keys.LAYOUT_MODE] = settings.layoutMode.name
 
       prefs[Keys.ADBLOCK_ENABLED] = settings.adBlockEnabled
       prefs[Keys.SKIP_VIDEO_ADS] = settings.skipVideoAds
@@ -106,6 +105,7 @@ class SettingsRepository(private val context: Context) {
 
       prefs[Keys.AUDIO_MODE] = settings.audioMode
       prefs[Keys.BACKGROUND_PLAYBACK] = true
+      prefs[Keys.AUTO_PLAY_NEXT] = settings.autoPlayNext
       prefs[Keys.CLOSE_WHEN_IDLE_BG] = settings.closeWhenIdleInBackground
       prefs[Keys.DATA_SAVER_MODE] = settings.dataSaverMode
       prefs[Keys.DEFAULT_VIDEO_QUALITY] = settings.defaultVideoQuality.name
@@ -322,10 +322,7 @@ class SettingsRepository(private val context: Context) {
       savedAccountEmail = this[Keys.SAVED_ACCOUNT_EMAIL] ?: defaultSettings.savedAccountEmail,
       themeMode = ThemeMode.fromName(this[Keys.THEME_MODE]),
       syncSystemBars = this[Keys.SYNC_SYSTEM_BARS] ?: defaultSettings.syncSystemBars,
-      gridColumns =
-        com.example.webview.BigScreenModeScripts.sanitizeGridColumns(
-          this[Keys.GRID_COLUMNS] ?: defaultSettings.gridColumns,
-        ),
+      layoutMode = LayoutMode.fromName(this[Keys.LAYOUT_MODE]),
       adBlockEnabled = this[Keys.ADBLOCK_ENABLED] ?: defaultSettings.adBlockEnabled,
       skipVideoAds = this[Keys.SKIP_VIDEO_ADS] ?: defaultSettings.skipVideoAds,
       hideCosmeticAds = this[Keys.HIDE_COSMETIC_ADS] ?: defaultSettings.hideCosmeticAds,
@@ -333,6 +330,7 @@ class SettingsRepository(private val context: Context) {
       totalAdsBlocked = this[Keys.TOTAL_ADS_BLOCKED] ?: defaultSettings.totalAdsBlocked,
       audioMode = this[Keys.AUDIO_MODE] ?: defaultSettings.audioMode,
       backgroundPlayback = true,
+      autoPlayNext = this[Keys.AUTO_PLAY_NEXT] ?: defaultSettings.autoPlayNext,
       closeWhenIdleInBackground =
         this[Keys.CLOSE_WHEN_IDLE_BG] ?: defaultSettings.closeWhenIdleInBackground,
       dataSaverMode = this[Keys.DATA_SAVER_MODE] ?: defaultSettings.dataSaverMode,

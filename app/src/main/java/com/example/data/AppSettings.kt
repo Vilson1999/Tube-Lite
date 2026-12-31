@@ -24,6 +24,16 @@ enum class VideoQualityPref(val playerLevel: String, val label: String) {
   }
 }
 
+enum class LayoutMode {
+  PORTRAIT,
+  LANDSCAPE;
+
+  companion object {
+    fun fromName(value: String?): LayoutMode =
+      entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PORTRAIT
+  }
+}
+
 data class AppSettings(
   // Account
   val savedAccountEmail: String = "",
@@ -31,7 +41,7 @@ data class AppSettings(
   // Appearance
   val themeMode: ThemeMode = ThemeMode.AUTO,
   val syncSystemBars: Boolean = true,
-  val gridColumns: Int = 1,
+  val layoutMode: LayoutMode = LayoutMode.PORTRAIT,
 
   // YouTube Ad Blocker
   val adBlockEnabled: Boolean = true,
@@ -43,6 +53,7 @@ data class AppSettings(
   // Playback
   val audioMode: Boolean = false,
   val backgroundPlayback: Boolean = true,
+  val autoPlayNext: Boolean = true,
   val closeWhenIdleInBackground: Boolean = true,
   val dataSaverMode: Boolean = !com.example.BuildConfig.IS_W_BASE,
   val defaultVideoQuality: VideoQualityPref = VideoQualityPref.SD360,
