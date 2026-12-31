@@ -41,9 +41,6 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -353,7 +350,7 @@ fun TubeFlowScreen(
         !YouTubeUrlGuard.isAuthUrl(mediaWv.url) &&
         YouTubeUrlGuard.isYouTubeUrl(videoUrl)
 
-    if (canReuseWatchSlot && mediaWv != null) {
+    if (canReuseWatchSlot) {
       // Preserve the live Browse/Home slot untouched (exact DOM + scroll position + images)
       if (bWv != null) {
         runCatching {
@@ -362,8 +359,6 @@ fun TubeFlowScreen(
           }
           bWv.evaluateJavascript(WatchModeScripts.buildBrowseMuteScript(true), null)
           bWv.freezeAsIdleSlot()
-          bWv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, false)
-          bWv.evaluateJavascript("window.__tfInBg=true;", null)
         }
       }
       preloadSlotIdRef.set(bId)
@@ -755,13 +750,12 @@ fun TubeFlowScreen(
     }
   }
 
-  // Sync theme, Layout Mode, Autoplay Next, Data Saver, and Default Video Quality live into ALL WebView slots without reloading
+  // Sync theme, Autoplay Next, Data Saver, and Default Video Quality live into ALL WebView slots without reloading
   val lastSyncedSlotScripts = remember { arrayOfNulls<String>(2) }
   var lastSyncedCookieDark by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(
     effectiveDarkTheme,
     state.settings.themeMode,
-    state.settings.layoutMode,
     state.settings.autoPlayNext,
     state.settings.dataSaverMode,
     state.settings.defaultVideoQuality,
@@ -795,14 +789,23 @@ fun TubeFlowScreen(
     }
   }
 
-  // Keep saved bookmark IDs synchronized into the active watch pill UI
+  // Keep saved bookmark IDs synchronized only when the patch or active watch slot changes
   var hadBookmarksSynced by remember { mutableStateOf(false) }
+  val lastSyncedBookmarkKeys = remember { arrayOfNulls<String>(2) }
   LaunchedEffect(state.bookmarks, state.currentUrl, webViewRef, browseSlotId) {
     if (state.bookmarks.isEmpty() && !hadBookmarksSynced) return@LaunchedEffect
     hadBookmarksSynced = state.bookmarks.isNotEmpty()
     val patch = WatchModeScripts.buildBookmarkIdsPatch(state.bookmarks.map { it.videoId })
-    for (slot in slotWebViews) {
-      if (slot != null) {
+    val activeSlot = mediaSlotIdRef.get()
+    for (idx in slotWebViews.indices) {
+      val slot = slotWebViews[idx]
+      if (slot == null) {
+        lastSyncedBookmarkKeys[idx] = null
+        continue
+      }
+      val slotKey = if (idx == activeSlot) "$patch|${state.currentUrl}" else patch
+      if (lastSyncedBookmarkKeys[idx] != slotKey) {
+        lastSyncedBookmarkKeys[idx] = slotKey
         runCatching { slot.evaluateJavascript(patch, null) }
       }
     }
@@ -885,22 +888,24 @@ fun TubeFlowScreen(
               val containerMod =
                 when (slotRole) {
                   WebSlotRole.PRELOAD ->
-                    Modifier.fillMaxSize().zIndex(-2f).graphicsLayer { alpha = 0f }
+                    Modifier.fillMaxSize().zIndex(-2f)
                   WebSlotRole.POPUP ->
-                    Modifier.fillMaxSize().zIndex(-1f).graphicsLayer { alpha = 0f }
+                    Modifier.fillMaxSize().zIndex(-1f)
                   WebSlotRole.BROWSE ->
                     Modifier.fillMaxSize().zIndex(0f).background(barColor)
                   else ->
-                    Modifier.fillMaxSize().zIndex(1f).then(
-                      if (isNavAnimating && customFullscreenView == null) {
-                        Modifier.graphicsLayer {
-                          val p = navAnimProgress.value
-                          alpha = 0.92f + (0.08f * p)
-                        }
-                      } else {
-                        Modifier
-                      },
-                    )
+                    Modifier.fillMaxSize().zIndex(1f)
+                      .then(if (state.isCustomFullscreen) Modifier else Modifier.background(barColor))
+                      .then(
+                        if (isNavAnimating && customFullscreenView == null) {
+                          Modifier.graphicsLayer {
+                            val p = navAnimProgress.value
+                            alpha = 0.92f + (0.08f * p)
+                          }
+                        } else {
+                          Modifier
+                        },
+                      )
                 }
 
               val slotInitialUrl =
@@ -929,7 +934,6 @@ fun TubeFlowScreen(
                   onAdBlocked = viewModel::onAdBlocked,
                   onPlaybackChanged = viewModel::onPlaybackChanged,
                   onAudioModeToggled = viewModel::setAudioModeFromWeb,
-                  onBPlayToggled = viewModel::setBPlayFromWeb,
                   onMediaInfo = viewModel::onMediaInfoChanged,
                   onPlaybackProgress = viewModel::onPlaybackProgressChanged,
                   onPageUrlChanged = viewModel::onPageUrlChanged,
@@ -1045,7 +1049,7 @@ fun TubeFlowScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Icon(
-                imageVector = Icons.Rounded.Warning,
+                painter = painterResource(R.drawable.ic_warning),
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
               )
@@ -1168,7 +1172,6 @@ fun TubeFlowScreen(
       onDismiss = viewModel::closeSettings,
       onThemeModeChanged = viewModel::setThemeMode,
       onSyncSystemBarsChanged = viewModel::setSyncSystemBars,
-      onLayoutModeChanged = viewModel::setLayoutMode,
       onDataSaverChanged = viewModel::setDataSaverMode,
       onAudioModeChanged = viewModel::setAudioMode,
       onAutoPlayNextChanged = viewModel::setAutoPlayNext,

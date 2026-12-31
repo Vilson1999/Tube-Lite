@@ -291,11 +291,13 @@ class MainActivity : ComponentActivity() {
     if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
       trimPreloadSignal += 1
       JsScriptLoader.trimMemory()
+      com.example.ui.components.releaseMiniPlayerCaches()
       if (!state.isVideoPlaying) MediaNotificationHelper.releaseThumbnailCache()
       viewModel.autoCleanCacheIfNeeded(aggressive = true)
     } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !state.isVideoPlaying) {
       // Release idle warm preload slot and cached thumbnails on both variants; prune aggressively only on Lite
       trimPreloadSignal += 1
+      com.example.ui.components.releaseMiniPlayerCaches()
       MediaNotificationHelper.releaseThumbnailCache()
       viewModel.autoCleanCacheIfNeeded(aggressive = !BuildConfig.IS_W_BASE)
     } else if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && !state.isVideoPlaying) {
@@ -326,6 +328,7 @@ class MainActivity : ComponentActivity() {
       BackgroundAudioHolder.release()
       MediaNotificationHelper.hide(this)
       MediaNotificationHelper.releaseThumbnailCache()
+      com.example.ui.components.releaseMiniPlayerCaches()
       if (!state.isVideoPlaying && state.settings.autoCleanCache) {
         viewModel.autoCleanCacheIfNeeded(aggressive = false)
       }

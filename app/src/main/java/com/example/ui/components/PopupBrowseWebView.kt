@@ -70,7 +70,6 @@ fun SonTubeSlotWebView(
   onAdBlocked: (Int) -> Unit,
   onPlaybackChanged: (Boolean, Int, Int) -> Unit,
   onAudioModeToggled: (Boolean) -> Unit,
-  onBPlayToggled: (Boolean) -> Unit,
   onMediaInfo: (String, String, String) -> Unit,
   onPlaybackProgress: (Float, Float) -> Unit,
   onPageUrlChanged: (String?, Boolean) -> Unit,
@@ -165,9 +164,6 @@ fun SonTubeSlotWebView(
               onAudioModeToggled = { enabled ->
                 if (isMediaSlot(slotId)) post { onAudioModeToggled(enabled) }
               },
-              onBPlayToggled = { enabled ->
-                if (isMediaSlot(slotId)) post { onBPlayToggled(enabled) }
-              },
               onMediaInfo = { vid, title, thumb ->
                 if (isMediaSlot(slotId)) post { onMediaInfo(vid, title, thumb) }
               },
@@ -213,6 +209,11 @@ fun SonTubeSlotWebView(
             object : WebViewClient() {
               private var coreInjectedForLoad: Boolean = false
               private var commitSyncDoneForLoad: Boolean = false
+              private val pendingBlockedCount = java.util.concurrent.atomic.AtomicInteger(0)
+              private val flushBlockedRunnable = Runnable {
+                val delta = pendingBlockedCount.getAndSet(0)
+                if (delta > 0) onAdBlocked(delta)
+              }
 
               override fun shouldOverrideUrlLoading(
                 view: WebView?,
@@ -259,7 +260,9 @@ fun SonTubeSlotWebView(
                       enabled = adBlockEnabledRef.get(),
                     )
                   ) {
-                    if (isMediaSlot(slotId)) view?.post { onAdBlocked(1) }
+                    if (isMediaSlot(slotId) && pendingBlockedCount.getAndIncrement() == 0) {
+                      view?.postDelayed(flushBlockedRunnable, 400L)
+                    }
                     return@runCatching YouTubeAdBlocker.createBlockedResponse(reqUrl)
                   }
                   if (

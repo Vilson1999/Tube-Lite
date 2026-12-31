@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -133,7 +131,7 @@ fun OfflineOverlay(
         modifier = Modifier.testTag("offline_retry_button"),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Refresh,
+          painter = painterResource(R.drawable.ic_refresh),
           contentDescription = null,
           modifier = Modifier.size(18.dp),
         )

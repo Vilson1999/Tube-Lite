@@ -163,7 +163,7 @@ class MediaPlaybackService : Service() {
     callMonitorJob =
       serviceScope.launch {
         while (isActive && (currentIsPlaying || pausedByAudioFocusLoss)) {
-          delay(750L)
+          delay(1200L)
           handleAudioModeChanged(audioManager?.mode ?: AudioManager.MODE_NORMAL)
         }
       }

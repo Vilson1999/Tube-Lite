@@ -100,14 +100,16 @@
       }
     }
     var onImgMutations = function(mutations) {
-      if (window.__tfInBg) return;
+      if (window.__tfInBg || document.hidden) return;
       for (var mi = 0; mi < mutations.length; mi++) {
+        if (pendingImgNodes.length >= 96) break;
         var added = mutations[mi].addedNodes;
         if (!added || !added.length) continue;
         for (var ai = 0; ai < added.length; ai++) {
           var n = added[ai];
           if (n && n.nodeType === 1 && n.id !== 'st-home-skeleton' && n.id !== 'st-related-skeleton') {
             pendingImgNodes.push(n);
+            if (pendingImgNodes.length >= 96) break;
           }
         }
       }

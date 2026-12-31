@@ -138,7 +138,6 @@ class SonTubeTest {
         onAdBlockedCount = { capturedAds += it },
         onPlaybackChanged = { _, w, h -> capturedDims = w to h },
         onAudioModeToggled = {},
-        onBPlayToggled = {},
         onMediaInfo = { _, _, thumb -> capturedThumb = thumb },
       )
 
@@ -402,7 +401,6 @@ class SonTubeTest {
         onAdBlockedCount = {},
         onPlaybackChanged = { _, _, _ -> },
         onAudioModeToggled = {},
-        onBPlayToggled = {},
         onMediaInfo = { _, _, _ -> },
         onPlaybackProgress = { pos, dur ->
           capturedPos = pos
@@ -468,15 +466,8 @@ class SonTubeTest {
   }
 
   @Test
-  fun `portrait and landscape mode replaces grid view and keeps shorts in a single row`() {
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, com.example.webview.BigScreenModeScripts.sanitizeLayoutMode(null))
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, com.example.webview.BigScreenModeScripts.sanitizeLayoutMode(com.example.data.LayoutMode.PORTRAIT))
-    assertEquals(com.example.data.LayoutMode.LANDSCAPE, com.example.webview.BigScreenModeScripts.sanitizeLayoutMode(com.example.data.LayoutMode.LANDSCAPE))
-    assertFalse(com.example.webview.BigScreenModeScripts.isLandscape(com.example.data.LayoutMode.PORTRAIT))
-    assertTrue(com.example.webview.BigScreenModeScripts.isLandscape(com.example.data.LayoutMode.LANDSCAPE))
-
-    val js = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
-    val landJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.LANDSCAPE)
+  fun `single poster view keeps shorts in a single row and omits force rotate mode`() {
+    val js = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("Should enforce single poster view across Home, Search, and Related", js.contains("data-st-single-poster") && js.contains("flex-direction:column !important") && js.contains("grid-template-columns:minmax(0,1fr) !important"))
     assertTrue("Should stack compact horizontal cards into single poster layout", js.contains("ytm-compact-video-renderer") && js.contains("data-st-poster-stack") && js.contains("scanSinglePosterCards()"))
     assertTrue("Should keep regular video posters full-width 16:9", js.contains("aspect-ratio:16 / 9 !important"))
@@ -493,12 +484,10 @@ class SonTubeTest {
     assertTrue("Should give flattened Shorts rows higher specificity than row rules", js.contains(":not([data-st-shorts-row-flatten=\"1\"])"))
     assertTrue("Should keep channel avatar images circular instead of stretching", js.contains("aspect-ratio:1 / 1 !important"))
     assertFalse("1/2/3 grid view forcing must be removed", js.contains("repeat(2,minmax(0,1fr))") || js.contains("repeat(3,minmax(0,1fr))") || js.contains("small_tablet") || js.contains("big_tablet") || js.contains("__stGridCols"))
-    assertTrue("Portrait script must initialize __stLandscapeMode to false", js.contains("window.__stLandscapeMode = false;"))
-    assertTrue("Landscape script must initialize __stLandscapeMode to true", landJs.contains("window.__stLandscapeMode = true;"))
-    assertTrue("Layout patch must emit __stLandscapeMode", com.example.webview.BigScreenModeScripts.buildStatePatch(com.example.data.LayoutMode.LANDSCAPE).contains("window.__stLandscapeMode=true;"))
+    assertFalse("Force rotate spoofing must be removed", js.contains("__stLandscapeMode") || js.contains("applySpoofedOrientation") || js.contains("spoofedMqlEntries") || js.contains("landscape-primary"))
     val modalFile = listOf(java.io.File("src/main/java/com/example/ui/components/AppSettingsModal.kt"), java.io.File("app/src/main/java/com/example/ui/components/AppSettingsModal.kt")).first { it.isFile }
     val modalSrc = modalFile.readText()
-    assertTrue("Settings modal must include Portrait and Landscape buttons", modalSrc.contains("setting_layout_portrait") && modalSrc.contains("setting_layout_landscape"))
+    assertFalse("Settings modal must not include Portrait/Landscape layout mode buttons", modalSrc.contains("setting_layout_portrait") || modalSrc.contains("setting_layout_landscape") || modalSrc.contains("setting_layout_mode"))
     assertTrue("Settings modal must include Autoplay next video toggle", modalSrc.contains("setting_auto_play_next"))
     assertFalse("1/2/3 Grid buttons must be removed from Settings modal", modalSrc.contains("setting_grid_"))
     assertFalse("Big Screen switch must be removed from Settings modal", modalSrc.contains("setting_big_screen_grid"))
@@ -509,11 +498,13 @@ class SonTubeTest {
     assertFalse("Lite engine must not crop thumbnails to 16:10", liteEngineJs.contains("aspect-ratio:16 / 10"))
     assertTrue("Lite engine should use crisp 16:9 thumbnails", liteEngineJs.contains("aspect-ratio:16 / 9 !important"))
 
-    val coreC = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(layoutMode = com.example.data.LayoutMode.PORTRAIT, autoPlayNext = true), effectiveDarkTheme = true, includeLiteCss = true)
-    val coreW = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(layoutMode = com.example.data.LayoutMode.LANDSCAPE, autoPlayNext = false), effectiveDarkTheme = true, includeLiteCss = false)
-    assertTrue("SonTube Lite must include Layout Mode script", coreC.contains("__stBigScreenInstalled") && coreC.contains("window.__stLandscapeMode = false;"))
-    assertTrue("SonTube must include Layout Mode script", coreW.contains("__stBigScreenInstalled") && coreW.contains("window.__stLandscapeMode = true;"))
-    assertTrue("Config JSON must include landscape and autoPlayNext", coreC.contains("\"landscape\":false") && coreC.contains("\"autoPlayNext\":true") && coreW.contains("\"landscape\":true") && coreW.contains("\"autoPlayNext\":false"))
+    val coreC = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(autoPlayNext = true), effectiveDarkTheme = true, includeLiteCss = true)
+    val coreW = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(autoPlayNext = false), effectiveDarkTheme = true, includeLiteCss = false)
+    assertTrue("SonTube Lite must include Single Poster script", coreC.contains("__stBigScreenInstalled") && !coreC.contains("__stLandscapeMode"))
+    assertTrue("SonTube must include Single Poster script", coreW.contains("__stBigScreenInstalled") && !coreW.contains("__stLandscapeMode"))
+    val cfgC = YouTubeAdBlocker.buildConfigJson(AppSettings(autoPlayNext = true), effectiveDarkTheme = true, isLite = true)
+    val cfgW = YouTubeAdBlocker.buildConfigJson(AppSettings(autoPlayNext = false), effectiveDarkTheme = true, isLite = false)
+    assertTrue("Config JSON must include autoPlayNext and omit landscape flag", cfgC.contains("\"autoPlayNext\":true") && cfgW.contains("\"autoPlayNext\":false") && !cfgC.contains("\"landscape\"") && !cfgW.contains("\"landscape\""))
     assertTrue("Core script must hide active ad video frame to eliminate ad flash", coreC.contains("data-st-ad-active") && coreC.contains("#movie_player.ad-showing video"))
     assertTrue("Core script must use fast startup burst and 16x fallback for ad skipping", coreC.contains("function startFastAdBurst()") && coreC.contains("video.playbackRate = 16"))
     assertTrue("Core script must include unmuted autoplay helper", coreC.contains("function ensureUnmutedAutoplay("))
@@ -706,7 +697,7 @@ class SonTubeTest {
 
   @Test
   fun `video startup avoids play spam, layout thrash, duplicate timers, and premature thumbnail upgrades`() {
-    val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(layoutMode = com.example.data.LayoutMode.PORTRAIT), effectiveDarkTheme = true)
+    val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = true)
     val firstBurstIdx = coreJs.indexOf("function startFastAdBurst()")
     assertTrue("Core script must define startFastAdBurst", firstBurstIdx >= 0)
     assertEquals(
@@ -718,7 +709,7 @@ class SonTubeTest {
     assertTrue("Must cache topbar contrast SVG scans", coreJs.contains("lastTopbarContrastKey"))
     assertTrue("Must debounce html/body MutationObserver theme checks", coreJs.contains("htmlObsTimer"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("Must defer thumbnail upgrades while video is starting on watch", gridJs.contains("function isVideoStartingOnWatch()"))
     assertTrue("Must avoid getComputedStyle layout thrash and batch card attribute writes", !gridJs.contains("getComputedStyle") && gridJs.contains("cardsToMark") && gridJs.contains("data-st-poster-scanned"))
     assertTrue("Must ignore mutations inside #movie_player", gridJs.contains("tgt.closest('#movie_player, .html5-video-player')"))
@@ -767,7 +758,6 @@ class SonTubeTest {
       onAdBlockedCount = {},
       onPlaybackChanged = { _, _, _ -> },
       onAudioModeToggled = {},
-      onBPlayToggled = {},
       onMediaInfo = { _, _, _ -> },
       onSettingsOpenRequested = { settingsOpened += 1 },
       isBridgeAllowed = { true },
@@ -780,7 +770,6 @@ class SonTubeTest {
       onAdBlockedCount = {},
       onPlaybackChanged = { _, _, _ -> },
       onAudioModeToggled = {},
-      onBPlayToggled = {},
       onMediaInfo = { _, _, _ -> },
       onSettingsOpenRequested = { settingsOpened += 1 },
       isBridgeAllowed = { false },
@@ -804,7 +793,7 @@ class SonTubeTest {
     assertTrue("Watch script must include Save/Bookmark pill", watchJs.contains("st-pill-bookmark") && watchJs.contains("window.__stSetBookmarkIds"))
     assertTrue("Watch script must support lock-screen seek action", watchJs.contains("action.indexOf('seek:') === 0"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("BigScreen script must skip hqdefault upgrades when Data Saver is ON", gridJs.contains("window.__stDataSaver"))
   }
 
@@ -878,7 +867,7 @@ class SonTubeTest {
 
   @Test
   fun `shorts layout promotes card wrappers and prevents per-poster horizontal scrolling`() {
-    val js = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val js = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("Must promote single-Short wrapper divs inside rows", js.contains("function promoteSingleShortCard("))
     assertTrue("Must count distinct Shorts so single-card wrappers never become rows", js.contains("function countDistinctShorts("))
     assertTrue("Must clear stale or nested row attributes", js.contains("function clearStaleShortsRowAttrs("))
@@ -1097,7 +1086,7 @@ class SonTubeTest {
     assertTrue("Watch script must clear unstick marks when leaving watch pages", watchJs.contains("function clearWatchUnstickMarks()"))
     assertFalse("Watch script must never use innerHTML", watchJs.contains(".innerHTML"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("Shorts row must reserve trailing right-edge spacer via ::after", gridJs.contains("::after") && gridJs.contains("scroll-padding-right:16px !important") && gridJs.contains("scroll-snap-align:end !important"))
     assertTrue("Shorts shelf must zero out horizontal margins and padding", gridJs.contains("margin-left:0 !important;margin-right:0 !important;padding-left:0 !important;padding-right:0 !important"))
     assertFalse("BigScreen script must never use innerHTML", gridJs.contains(".innerHTML"))
@@ -1119,10 +1108,10 @@ class SonTubeTest {
 
     val coreJs = YouTubeAdBlocker.buildCoreInjectionScript(AppSettings(), effectiveDarkTheme = false, includeLiteCss = true)
     assertTrue("Core JS must use metadata preload on Lite/DataSaver", coreJs.contains("'metadata'"))
-    assertTrue("Core JS must slow housekeeping interval to 5000ms on Lite", coreJs.contains("housekeepMs") && coreJs.contains("5000"))
+    assertTrue("Core JS must slow housekeeping interval to 6000ms on Lite", coreJs.contains("housekeepMs") && coreJs.contains("6000"))
     assertFalse("Core JS must never use innerHTML", coreJs.contains(".innerHTML"))
 
-    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     assertTrue("BigScreen JS must skip hqdefault upgrades on Lite", gridJs.contains("isLiteMode") && gridJs.contains("window.__tfCfg.lite"))
     assertTrue("BigScreen JS must pause MutationObserver scans while scrolling on Lite", gridJs.contains("isLiteScrolling"))
     assertFalse("BigScreen JS must never use innerHTML", gridJs.contains(".innerHTML"))
@@ -1275,7 +1264,6 @@ class SonTubeTest {
       onAdBlockedCount = {},
       onPlaybackChanged = { _, _, _ -> },
       onAudioModeToggled = {},
-      onBPlayToggled = {},
       onMediaInfo = { _, _, _ -> },
       isBridgeAllowed = { false },
     )
@@ -1328,7 +1316,7 @@ class SonTubeTest {
 
   @Test
   fun `shorts cards isolate stacking context below watch player`() {
-    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT)
+    val gridJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
     val isolatedRule = "z-index:0 !important;isolation:isolate !important;"
     val occurrences = gridJs.split(isolatedRule).size - 1
     assertTrue(
@@ -1469,9 +1457,9 @@ class SonTubeTest {
     val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true)
     assertTrue("Music mode controls must remove square translucent background", watchJs.contains(".st-ov-center") && watchJs.contains("background:transparent;border:none;box-shadow:none;"))
     assertFalse("Music mode controls must not keep translucent box background", watchJs.contains("rgba(10,12,18,0.42)"))
-    assertTrue("Music mode control icons must have drop shadow", watchJs.contains(".st-ctrl-btn svg") && watchJs.contains("drop-shadow("))
+    assertFalse("Music mode control icons must skip heavy GPU drop-shadow filters", watchJs.contains("drop-shadow("))
     assertTrue("Music mode time labels must have text shadow", watchJs.contains(".st-ov-time") && watchJs.contains("text-shadow:"))
-    assertTrue("Music mode progress bar must have shadow", watchJs.contains(".st-ov-seek") && watchJs.contains("box-shadow:0 2px 8px rgba(0,0,0,0.75)"))
+    assertTrue("Music mode progress bar must have lightweight shadow", watchJs.contains(".st-ov-seek") && watchJs.contains("box-shadow:0 1px 4px rgba(0,0,0,0.65)"))
     assertFalse("Video player controls must keep YouTube defaults", watchJs.contains(".player-controls-background"))
     assertFalse("Video player gradients must keep YouTube defaults", watchJs.contains(".ytp-gradient-bottom"))
     assertFalse("Watch JS must not use innerHTML", watchJs.contains(".innerHTML"))
@@ -1537,12 +1525,12 @@ class SonTubeTest {
         includeLiteCss = true,
       ),
       "core_standard" to YouTubeAdBlocker.buildCoreInjectionScript(
-        settings = AppSettings(dataSaverMode = false, layoutMode = com.example.data.LayoutMode.LANDSCAPE, autoPlayNext = true),
+        settings = AppSettings(dataSaverMode = false, autoPlayNext = true),
         effectiveDarkTheme = false,
         includeLiteCss = false,
       ),
       "update_cfg_lite" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = true, autoPlayNext = false), true, isLite = true),
-      "update_cfg_standard" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = false, layoutMode = com.example.data.LayoutMode.LANDSCAPE, autoPlayNext = true), false, isLite = false),
+      "update_cfg_standard" to YouTubeAdBlocker.buildUpdateConfigScript(AppSettings(dataSaverMode = false, autoPlayNext = true), false, isLite = false),
       "mini_audio_on" to WatchModeScripts.buildMiniBarAudioScript(true),
       "mini_audio_off" to WatchModeScripts.buildMiniBarAudioScript(false),
       "browse_mute_on" to WatchModeScripts.buildBrowseMuteScript(true),
@@ -1554,8 +1542,7 @@ class SonTubeTest {
       "bookmark_ids" to WatchModeScripts.buildBookmarkIdsPatch(listOf("abc123", "xyz789")),
       "watch_pills_standard" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = true, initialBPlay = true, initialDataSaver = false, initialAutoPlayNext = true),
       "watch_pills_lite" to WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = true, initialAutoPlayNext = false),
-      "layout_portrait" to com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.PORTRAIT),
-      "layout_landscape" to com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.LANDSCAPE),
+      "layout_single_poster" to com.example.webview.BigScreenModeScripts.buildLayoutScript(),
     )
 
     val tmpDir = kotlin.io.path.createTempDirectory("sontube-js-check").toFile()
@@ -1618,7 +1605,6 @@ class SonTubeTest {
         onAdBlockedCount = {},
         onPlaybackChanged = { _, _, _ -> },
         onAudioModeToggled = {},
-        onBPlayToggled = {},
         onMediaInfo = { _, _, _ -> },
         onPlaybackErrorReported = { capturedCode = it },
       )
@@ -1661,20 +1647,17 @@ class SonTubeTest {
   }
 
   @Test
-  fun `landscape mode spoofs rotated device orientation while keeping phone upright and autoplay next advances on ended`() {
-    val landJs = com.example.webview.BigScreenModeScripts.buildLayoutScript(com.example.data.LayoutMode.LANDSCAPE)
-    assertTrue("Landscape script must initialize true", landJs.contains("window.__stLandscapeMode = true;"))
-    assertTrue("Must spoof screen.orientation as landscape-primary at 90 degrees", landJs.contains("landscape-primary") && landJs.contains("angle: 90") && landJs.contains("window.screen,'orientation'"))
-    assertTrue("Must spoof window.orientation as 90", landJs.contains("window,'orientation'") && landJs.contains("return 90;"))
-    assertTrue("Must swap screen dimensions to landscape width > height", landJs.contains("Math.max(origScreenDims.width,origScreenDims.height)") && landJs.contains("Math.min(origScreenDims.width,origScreenDims.height)"))
-    assertTrue("Must spoof matchMedia orientation queries and notify listeners", landJs.contains("window.matchMedia = function(query)") && landJs.contains("notifySpoofedMatchMedia"))
-    assertTrue("Must restore original orientation descriptors when switching back to portrait", landJs.contains("restoreDescriptor(window,'orientation',origOrientationDesc)"))
-    assertTrue("Must apply layout mode immediately even while scrolling", landJs.contains("applyBigScreenMode(true)"))
-    assertTrue("Must guard self-dispatched orientationchange/resize events", landJs.contains("isDispatchingOrientation"))
-    assertFalse("Must remove 2/3 grid flatten helpers", landJs.contains("extractSingleVideoCardFromWrapper") || landJs.contains("data-st-grid-flatten"))
-    assertFalse("Must not run getComputedStyle layout-thrashing scans on either variant", landJs.contains("getComputedStyle"))
-    assertFalse("Must drop desktop ytd- selectors", landJs.contains("ytd-"))
-    assertFalse("Must never use innerHTML", landJs.contains(".innerHTML"))
+  fun `force rotate mode is fully removed and autoplay next advances on ended`() {
+    val bigJs = com.example.webview.BigScreenModeScripts.buildLayoutScript()
+    assertFalse("Must not contain __stLandscapeMode", bigJs.contains("__stLandscapeMode"))
+    assertFalse("Must not spoof screen.orientation", bigJs.contains("landscape-primary") || bigJs.contains("ensureFakeScreenOrientation"))
+    assertFalse("Must not spoof matchMedia", bigJs.contains("window.matchMedia = function"))
+    assertFalse("Must not retain spoofedMqlEntries", bigJs.contains("spoofedMqlEntries"))
+    assertTrue("Must still apply single poster view immediately", bigJs.contains("applyBigScreenMode(true)"))
+    assertFalse("Must remove 2/3 grid flatten helpers", bigJs.contains("extractSingleVideoCardFromWrapper") || bigJs.contains("data-st-grid-flatten"))
+    assertFalse("Must not run getComputedStyle layout-thrashing scans on either variant", bigJs.contains("getComputedStyle"))
+    assertFalse("Must drop desktop ytd- selectors", bigJs.contains("ytd-"))
+    assertFalse("Must never use innerHTML", bigJs.contains(".innerHTML"))
 
     val watchJs = WatchModeScripts.buildWatchPillsScript(initialAudioMode = false, initialBPlay = true, initialDataSaver = false, initialAutoPlayNext = true)
     assertTrue("Watch script must initialize __stAutoPlayNext", watchJs.contains("window.__stAutoPlayNext = true;"))
@@ -1682,12 +1665,10 @@ class SonTubeTest {
     assertTrue("Watch script must schedule autoplay next on ended event", watchJs.contains("scheduleAutoPlayNext(e.target)"))
     assertTrue("Watch script must fall back to related watch links and exclude Shorts/ads", watchJs.contains("findNextVideoTarget()") && watchJs.contains("ytm-watch-next-secondary-results-renderer") && watchJs.contains("href.indexOf('/shorts/') !== -1"))
     assertTrue("Watch script must deduplicate repeated ended triggers and sync player autonav", watchJs.contains("lastAutoPlayedFromVid") && watchJs.contains("syncPlayerAutonav()"))
+    assertFalse("Watch script must not run drop-shadow filters on audio overlay icons", watchJs.contains("filter:drop-shadow"))
+    assertTrue("Watch script must cache video node and pause sync when hidden", watchJs.contains("cachedSyncVideo") && watchJs.contains("document.hidden"))
     assertFalse("Watch script must never use innerHTML", watchJs.contains(".innerHTML"))
 
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, com.example.data.LayoutMode.fromName(null))
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, com.example.data.LayoutMode.fromName("unknown"))
-    assertEquals(com.example.data.LayoutMode.LANDSCAPE, com.example.data.LayoutMode.fromName("landscape"))
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, AppSettings().layoutMode)
     assertTrue(AppSettings().autoPlayNext)
 
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -1698,10 +1679,6 @@ class SonTubeTest {
       Thread.sleep(20L)
     }
     assertTrue("ViewModel should load initial settings snapshot", vm.uiState.value.isLoaded)
-    vm.setLayoutMode(com.example.data.LayoutMode.LANDSCAPE)
-    assertEquals(com.example.data.LayoutMode.LANDSCAPE, vm.uiState.value.settings.layoutMode)
-    vm.setLayoutMode(com.example.data.LayoutMode.PORTRAIT)
-    assertEquals(com.example.data.LayoutMode.PORTRAIT, vm.uiState.value.settings.layoutMode)
     vm.setAutoPlayNext(false)
     assertFalse(vm.uiState.value.settings.autoPlayNext)
     vm.setAutoPlayNext(true)
@@ -1734,10 +1711,17 @@ class SonTubeTest {
     val watchJs = com.example.webview.JsScriptLoader.load("youtube_watch.js")
     assertTrue("Core JS must provide shared feed MutationObserver hub", coreJs.contains("window.__stRegisterFeedObserver"))
     assertTrue("Core JS must skip idle housekeeping on Lite browse pages", coreJs.contains("if (isLiteTick && !isMediaPath()) return;"))
+    assertTrue("Core JS must pause timers when document is hidden", coreJs.contains("document.hidden"))
     assertTrue("BigScreen JS must register with shared observer hub", gridJs.contains("window.__stRegisterFeedObserver"))
-    assertTrue("Hints JS must register with shared observer hub and skip page-cache JSON on Lite", hintsJs.contains("window.__stRegisterFeedObserver") && hintsJs.contains("if (isLite) return;"))
+    assertTrue("Hints JS must register with shared observer hub, cap queue, and skip page-cache JSON on Lite", hintsJs.contains("window.__stRegisterFeedObserver") && hintsJs.contains("if (isLite) return;") && hintsJs.contains("pendingImgNodes.length >= 96"))
     assertTrue("Skeleton JS must skip overlays and observer on Lite", skelJs.contains("if (isLite() || window.__tfInBg) return false;"))
     assertTrue("Watch JS must stop music overlay polling when paused", watchJs.contains("stopMusicSyncLoop();"))
+
+    val mainSrc = readProjectSrc("src/main/java/com/example/MainActivity.kt")
+    assertTrue("MainActivity must release MiniPlayerBar caches on memory trim", mainSrc.contains("releaseMiniPlayerCaches()"))
+    assertFalse("Hidden WebView slots must avoid forcing full-screen offscreen alpha layers", screenSrc.contains("zIndex(-2f).graphicsLayer") || screenSrc.contains("zIndex(-1f).graphicsLayer"))
+    val notifSrc = readProjectSrc("src/main/java/com/example/util/MediaNotificationHelper.kt")
+    assertTrue("Notification thumbnail decoder must use RGB_565 to halve decode RAM", notifSrc.contains("inPreferredConfig = Bitmap.Config.RGB_565") && !notifSrc.contains("if (highRes) Bitmap.Config.ARGB_8888"))
 
     assertTrue(
       "Ad blocker must drop /youtubei/v1/log_event telemetry",
@@ -1755,5 +1739,76 @@ class SonTubeTest {
         enabled = true,
       ),
     )
+  }
+
+  @Test
+  fun `upgraded ad blocker blocks modern trackers and accelerates ad transitions safely`() {
+    val page = "https://m.youtube.com/watch?v=dQw4w9WgXcQ"
+    val shouldBlock =
+      listOf(
+        "https://m.youtube.com/get_midroll_info?docid=abc",
+        "https://m.youtube.com/pagead/paralleladview?ai=1",
+        "https://m.youtube.com/pagead/lvz?evtid=1",
+        "https://m.youtube.com/error_204?ad_type=instream",
+        "https://m.youtube.com/generate_204?adformat=1_2",
+        "https://www.googletagmanager.com/gtm.js?id=GTM-XYZ",
+        "https://www.googletagservices.com/tag/js/gpt.js",
+        "https://www.google-analytics.com/analytics.js",
+        "https://ep1.adtrafficquality.google/sodar/sodar2.js",
+        "https://fundingchoicesmessages.google.com/el/abc",
+        "https://rr2---sn.googlevideo.com/videoplayback?ad_cpn=xyz123",
+      )
+    for (url in shouldBlock) {
+      assertTrue("Expected blocked: $url", YouTubeAdBlocker.shouldBlockRequest(url, page, true))
+    }
+
+    val shouldAllow =
+      listOf(
+        "https://m.youtube.com/youtubei/v1/player/ad_break",
+        "https://m.youtube.com/api/stats/playback?ns=yt",
+        "https://www.gstatic.com/youtube/img/branding/favicon/favicon_144x144.png",
+        "https://accounts.google.com/ServiceLogin?service=youtube",
+        "https://jnn-pa.googleapis.com/v1/generateIT",
+        "https://rr2---sn.googlevideo.com/videoplayback?itag=18&cpn=abc123",
+      )
+    for (url in shouldAllow) {
+      assertFalse("Expected allowed: $url", YouTubeAdBlocker.shouldBlockRequest(url, page, true))
+    }
+
+    val midrollResp = YouTubeAdBlocker.createBlockedResponse("https://m.youtube.com/get_midroll_info?cb=foo.js")
+    assertEquals(200, midrollResp.statusCode)
+    assertEquals("application/json", midrollResp.mimeType)
+    assertEquals("""{"playerAds":[],"adPlacements":[],"adSlots":[]}""", midrollResp.data.bufferedReader().readText())
+
+    val coreJs = com.example.webview.JsScriptLoader.load("youtube_core.js")
+    assertTrue("Core JS must reset ad query cache on player/media transitions", coreJs.contains("function resetAdQueryCache()"))
+    assertTrue("Core JS must scope skip button queries to player first", coreJs.contains("function tryClickSkipIn(root)") && coreJs.contains("if (player && tryClickSkipIn(player)) return true;"))
+    assertTrue("Core JS must gate unmute button DOM scans when already unmuted", coreJs.contains("if (needsUnmuteBtn)"))
+    assertTrue("Core JS must preserve BotGuard (no fetch/XHR override)", !coreJs.contains("window.fetch =") && !coreJs.contains("XMLHttpRequest.prototype.open ="))
+    assertFalse("Core JS must never use innerHTML", coreJs.contains(".innerHTML"))
+
+    val popupSrc = readProjectSrc("src/main/java/com/example/ui/components/PopupBrowseWebView.kt")
+    assertTrue("PopupBrowseWebView must batch ad-blocked UI counter posts", popupSrc.contains("pendingBlockedCount") && popupSrc.contains("flushBlockedRunnable"))
+  }
+
+  @Test
+  fun `android 9 to 11 webview fallbacks and low-overhead service guards stay intact`() {
+    val liteJs = com.example.webview.JsScriptLoader.load("youtube_lite.js")
+    assertTrue("Lite CSS must provide top/left/right/bottom fallback for Chrome < 87", liteJs.contains("top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;inset:0 !important;"))
+    assertTrue("Lite CSS must provide aspect-ratio fallback for Chrome < 88", liteJs.contains("@supports not (aspect-ratio: 16 / 9)"))
+
+    val watchJs = com.example.webview.JsScriptLoader.load("youtube_watch.js")
+    assertTrue("Watch CSS must provide top/right/bottom/left fallback for audio overlay and loader", watchJs.contains("#st-audio-overlay{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;") && watchJs.contains("#st-player-loader{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;"))
+    assertTrue("Watch CSS must provide flex-gap fallback for Chrome < 84", watchJs.contains("@supports not (gap: 1px)"))
+
+    val gridJs = com.example.webview.JsScriptLoader.load("youtube_bigscreen.js")
+    assertTrue("BigScreen CSS must provide aspect-ratio fallback for Chrome < 88", gridJs.contains("@supports not (aspect-ratio: 16 / 9)") && gridJs.contains("padding-top:177.7778% !important;"))
+    assertTrue("BigScreen CSS must provide flex-gap fallback for Shorts row on Chrome < 84", gridJs.contains("@supports not (gap: 1px)"))
+
+    val skelJs = com.example.webview.JsScriptLoader.load("youtube_skeleton.js")
+    assertTrue("Skeleton CSS must provide inset and aspect-ratio fallbacks for Chrome < 88", skelJs.contains("top:0;right:0;bottom:0;left:0;inset:0;") && skelJs.contains("@supports not (aspect-ratio: 16 / 9)"))
+
+    val serviceSrc = readProjectSrc("src/main/java/com/example/service/MediaPlaybackService.kt")
+    assertTrue("MediaPlaybackService must keep pre-Android 12 call monitor gentle on CPU", serviceSrc.contains("delay(1200L)"))
   }
 }

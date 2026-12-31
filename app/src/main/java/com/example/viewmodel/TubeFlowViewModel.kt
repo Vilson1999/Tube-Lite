@@ -166,14 +166,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
       }
   }
 
-  fun onDeviceAccountChosen(email: String) {
-    val cleanEmail = email.trim()
-    if (cleanEmail.isEmpty()) return
-    persistSettings { it.copy(savedAccountEmail = cleanEmail) }
-    showNotice(R.string.account_selected_notice)
-    requestYouTubeSignIn(cleanEmail)
-  }
-
   fun requestYouTubeSignIn(emailOverride: String? = null) {
     val state = _uiState.value
     val targetEmail = (emailOverride ?: state.settings.savedAccountEmail).trim().ifEmpty { null }
@@ -345,23 +337,8 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 
-  fun cycleThemeMode() {
-    val next =
-      when (_uiState.value.settings.themeMode) {
-        ThemeMode.AUTO -> ThemeMode.DARK
-        ThemeMode.DARK -> ThemeMode.LIGHT
-        ThemeMode.LIGHT -> ThemeMode.AUTO
-      }
-    setThemeMode(next)
-  }
-
   fun setSyncSystemBars(enabled: Boolean) {
     persistSettings { it.copy(syncSystemBars = enabled) }
-  }
-
-  fun setLayoutMode(mode: com.example.data.LayoutMode) {
-    persistSettings { it.copy(layoutMode = mode) }
-    _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 
   fun setAdBlockEnabled(enabled: Boolean) {
@@ -400,17 +377,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   fun setAudioModeFromWeb(enabled: Boolean) {
     if (_uiState.value.settings.audioMode == enabled) return
     persistSettings { it.copy(audioMode = enabled) }
-  }
-
-  fun setBackgroundPlayback(enabled: Boolean) {
-    // Background playback is always ON for regular videos (Shorts remain excluded)
-    persistSettings { it.copy(backgroundPlayback = true) }
-    _webCommands.tryEmit(WebCommand.RefreshInjection)
-  }
-
-  fun setBPlayFromWeb(enabled: Boolean) {
-    persistSettings { it.copy(backgroundPlayback = true) }
-    _webCommands.tryEmit(WebCommand.RefreshInjection)
   }
 
   fun setAutoPlayNext(enabled: Boolean) {
@@ -460,10 +426,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
   fun requestReload() {
     _uiState.update { it.copy(hasError = false) }
     _webCommands.tryEmit(WebCommand.Reload)
-  }
-
-  fun requestBack() {
-    _webCommands.tryEmit(WebCommand.GoBack)
   }
 
   fun requestClearCache() {
@@ -711,10 +673,6 @@ class TubeFlowViewModel(application: Application) : AndroidViewModel(application
     } else {
       _uiState.update { it.copy(canGoBack = canGoBack) }
     }
-  }
-
-  fun isHomeUrl(url: String?): Boolean {
-    return YouTubeUrlGuard.isYouTubeHomeUrl(url)
   }
 
   fun isShortsUrl(url: String?): Boolean {

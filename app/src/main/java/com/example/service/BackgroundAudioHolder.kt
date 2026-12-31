@@ -16,7 +16,6 @@ object BackgroundAudioHolder {
 
   @Volatile private var preservedWebView: SonTubeWebView? = null
   @Volatile private var preservedSlotId: Int = -1
-  @Volatile private var preservedUrl: String? = null
   @Volatile private var preservedVideoPlaying: Boolean = false
 
   fun isHolding(): Boolean = preservedWebView != null
@@ -41,7 +40,6 @@ object BackgroundAudioHolder {
     webView.allowBackgroundPlayback = true
     preservedWebView = webView
     preservedSlotId = slotId
-    preservedUrl = currentUrl
     preservedVideoPlaying = isPlaying
 
     MediaPlaybackBus.setListener { action ->
@@ -59,21 +57,13 @@ object BackgroundAudioHolder {
     val wv = preservedWebView ?: return null
     preservedWebView = null
     preservedSlotId = -1
-    preservedUrl = null
     preservedVideoPlaying = false
     (wv.parent as? ViewGroup)?.removeView(wv)
     (wv.context as? MutableContextWrapper)?.baseContext = activityContext
     return wv
   }
 
-  fun peekUrl(): String? = preservedUrl
-
   fun wasPlaying(): Boolean = preservedVideoPlaying
-
-  fun updatePlayingState(isPlaying: Boolean) {
-    preservedVideoPlaying = isPlaying
-    preservedWebView?.isMediaPlaying = isPlaying
-  }
 
   fun dispatchMediaAction(action: String): Boolean {
     val wv = preservedWebView ?: return false
@@ -87,7 +77,6 @@ object BackgroundAudioHolder {
     val wv = preservedWebView ?: return
     preservedWebView = null
     preservedSlotId = -1
-    preservedUrl = null
     preservedVideoPlaying = false
     destroyWebView(wv)
   }

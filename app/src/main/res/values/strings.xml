@@ -21,7 +21,6 @@
 
     <!-- Account Notices -->
     <string name="account_signed_out_notice">Signed out of YouTube</string>
-    <string name="account_selected_notice">Opening YouTube sign-in for selected account</string>
 
     <!-- WebView Health Notice -->
     <string name="webview_outdated_notice">Your Android System WebView is outdated. Update it in Google Play for best YouTube playback &amp; security.</string>
@@ -87,10 +86,6 @@
     <string name="setting_theme_dark">Dark</string>
     <string name="setting_sync_system_bars">Sync system bars</string>
     <string name="setting_sync_system_bars_desc">Match status and navigation bar colors to YouTube</string>
-    <string name="setting_layout_mode">Layout Mode</string>
-    <string name="setting_layout_mode_desc">Landscape tells YouTube your device is rotated while keeping your phone upright</string>
-    <string name="setting_layout_portrait">Portrait</string>
-    <string name="setting_layout_landscape">Landscape</string>
     <string name="setting_data_saver">Data Saver</string>
     <string name="setting_data_saver_desc">Cap video at 360p, pause feed previews, and use lighter thumbnails</string>
     <string name="setting_audio_mode_desc">Play audio only and save mobile data while listening</string>

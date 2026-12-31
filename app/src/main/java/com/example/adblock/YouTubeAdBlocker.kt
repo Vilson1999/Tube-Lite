@@ -40,6 +40,12 @@ object YouTubeAdBlocker {
       "s0.2mdn.net",
       "ad.doubleclick.net",
       "imasdk.googleapis.com",
+      "googletagmanager.com",
+      "googletagservices.com",
+      "google-analytics.com",
+      "adtrafficquality.google",
+      "fundingchoicesmessages.google.com",
+      "static.ads-twitter.com",
     )
 
   private val YOUTUBE_AD_PATH_MARKERS =
@@ -48,6 +54,10 @@ object YouTubeAdBlocker {
       "/pagead/",
       "/pagead/interaction",
       "/pagead/adview",
+      "/pagead/paralleladview",
+      "/pagead/lvz",
+      "/pagead/viewthroughconversion",
+      "/get_midroll_info",
       "/pcs/activeview",
       "/pcs/view",
       "/ptracking",
@@ -70,8 +80,15 @@ object YouTubeAdBlocker {
       "pagead2.",
       "mediavisor.",
       "imasdk.googleapis.com",
+      "googletagmanager",
+      "googletagservices",
+      "google-analytics",
+      "adtrafficquality.google",
+      "fundingchoicesmessages",
+      "static.ads-twitter.com",
       "/api/stats/ads",
       "/pagead/",
+      "/get_midroll_info",
       "/pcs/view",
       "/ptracking",
       "/activeview",
@@ -79,6 +96,7 @@ object YouTubeAdBlocker {
       "adformat=",
       "adcontext=",
       "ad_type=",
+      "ad_cpn=",
       "&oad=",
       "?oad=",
       "&oas=1",
@@ -110,14 +128,19 @@ object YouTubeAdBlocker {
   fun shouldBlockRequest(requestUrl: String?, pageUrl: String?, enabled: Boolean): Boolean {
     if (!enabled || requestUrl.isNullOrBlank()) return false
 
-    // Zero-allocation fast-path skip for thumbnails, avatars, and fonts
+    // Zero-allocation fast-path skip for thumbnails, avatars, fonts, and static YouTube assets
+    val isHttps = requestUrl.startsWith("https://")
     if (
-      requestUrl.startsWith("https://i.ytimg.com/") ||
-        requestUrl.startsWith("https://i9.ytimg.com/") ||
-        requestUrl.startsWith("https://yt3.ggpht.com/") ||
-        requestUrl.startsWith("https://yt3.googleusercontent.com/") ||
-        requestUrl.startsWith("https://fonts.gstatic.com/") ||
-        requestUrl.startsWith("https://fonts.googleapis.com/")
+      isHttps &&
+        (
+          requestUrl.startsWith("https://i.ytimg.com/") ||
+            requestUrl.startsWith("https://i9.ytimg.com/") ||
+            requestUrl.startsWith("https://yt3.ggpht.com/") ||
+            requestUrl.startsWith("https://yt3.googleusercontent.com/") ||
+            requestUrl.startsWith("https://fonts.gstatic.com/") ||
+            requestUrl.startsWith("https://fonts.googleapis.com/") ||
+            requestUrl.startsWith("https://www.gstatic.com/youtube/")
+        )
     ) {
       return false
     }
@@ -125,12 +148,16 @@ object YouTubeAdBlocker {
     val lowerUrl = requestUrl.lowercase(Locale.ROOT)
 
     if (
-      lowerUrl.contains("://i.ytimg.com/") ||
-        lowerUrl.contains("://i9.ytimg.com/") ||
-        lowerUrl.contains("://yt3.ggpht.com/") ||
-        lowerUrl.contains("://yt3.googleusercontent.com/") ||
-        lowerUrl.contains("://fonts.gstatic.com/") ||
-        lowerUrl.contains("://fonts.googleapis.com/")
+      !isHttps &&
+        (
+          lowerUrl.contains("://i.ytimg.com/") ||
+            lowerUrl.contains("://i9.ytimg.com/") ||
+            lowerUrl.contains("://yt3.ggpht.com/") ||
+            lowerUrl.contains("://yt3.googleusercontent.com/") ||
+            lowerUrl.contains("://fonts.gstatic.com/") ||
+            lowerUrl.contains("://fonts.googleapis.com/") ||
+            lowerUrl.contains("://www.gstatic.com/youtube/")
+        )
     ) {
       return false
     }
@@ -139,7 +166,8 @@ object YouTubeAdBlocker {
         !lowerUrl.contains("adformat=") &&
           !lowerUrl.contains("oas=1") &&
           !lowerUrl.contains("oad=") &&
-          !lowerUrl.contains("ad_type=")
+          !lowerUrl.contains("ad_type=") &&
+          !lowerUrl.contains("ad_cpn=")
       ) {
         return false
       }
@@ -185,7 +213,10 @@ object YouTubeAdBlocker {
       if (path.contains("/get_video_info") && query.contains("adformat=")) {
         return true
       }
-      if (path.contains("/generate_204") && query.contains("ad_type=")) {
+      if (
+        (path.contains("/generate_204") || path.contains("/error_204")) &&
+          (query.contains("ad_type=") || query.contains("adformat="))
+      ) {
         return true
       }
     }
@@ -195,7 +226,8 @@ object YouTubeAdBlocker {
         query.contains("adformat=") ||
           query.contains("oas=1") ||
           query.contains("oad=") ||
-          query.contains("ad_type=")
+          query.contains("ad_type=") ||
+          query.contains("ad_cpn=")
       ) {
         return true
       }
@@ -216,6 +248,15 @@ object YouTubeAdBlocker {
           EMPTY_HEADERS,
           ByteArrayInputStream(AD_STATUS_BYTES),
         )
+      lower.contains("ad_break") || lower.contains("get_midroll_info") ->
+        WebResourceResponse(
+          "application/json",
+          "UTF-8",
+          200,
+          "OK",
+          EMPTY_HEADERS,
+          ByteArrayInputStream(EMPTY_AD_JSON_BYTES),
+        )
       lower.contains(".js") ->
         WebResourceResponse(
           "application/javascript",
@@ -233,15 +274,6 @@ object YouTubeAdBlocker {
           "OK",
           EMPTY_HEADERS,
           ByteArrayInputStream(EMPTY_BYTES),
-        )
-      lower.contains("ad_break") || lower.contains("get_midroll_info") ->
-        WebResourceResponse(
-          "application/json",
-          "UTF-8",
-          200,
-          "OK",
-          EMPTY_HEADERS,
-          ByteArrayInputStream(EMPTY_AD_JSON_BYTES),
         )
       else ->
         WebResourceResponse(
@@ -267,8 +299,7 @@ object YouTubeAdBlocker {
         ThemeMode.DARK -> "dark"
       }
     val quality = if (isLite) com.example.data.VideoQualityPref.SD360.playerLevel else settings.defaultVideoQuality.playerLevel
-    val landscape = BigScreenModeScripts.isLandscape(settings.layoutMode)
-    return """{"ad":${settings.adBlockEnabled},"skip":${settings.skipVideoAds},"css":${settings.hideCosmeticAds},"shorts":${settings.blockShortsAds},"audio":${settings.audioMode},"bgPlay":${settings.backgroundPlayback},"autoPlayNext":${settings.autoPlayNext},"landscape":$landscape,"dataSaver":${settings.dataSaverMode},"lite":$isLite,"quality":"$quality","theme":"$forceMode","dark":$effectiveDarkTheme}"""
+    return """{"ad":${settings.adBlockEnabled},"skip":${settings.skipVideoAds},"css":${settings.hideCosmeticAds},"shorts":${settings.blockShortsAds},"audio":${settings.audioMode},"bgPlay":${settings.backgroundPlayback},"autoPlayNext":${settings.autoPlayNext},"dataSaver":${settings.dataSaverMode},"lite":$isLite,"quality":"$quality","theme":"$forceMode","dark":$effectiveDarkTheme}"""
   }
 
   fun buildUpdateConfigScript(
@@ -278,8 +309,7 @@ object YouTubeAdBlocker {
   ): String {
     val cfg = buildConfigJson(settings, effectiveDarkTheme, isLite)
     val watchPatch = WatchModeScripts.buildStatePatch(settings)
-    val bigScreenPatch = BigScreenModeScripts.buildStatePatch(settings.layoutMode)
-    return """(function(){window.__tfCfg=$cfg;window.__stDataSaver=${settings.dataSaverMode};if(window.__tfSync){window.__tfSync();}if(window.__stSyncSkeletons){window.__stSyncSkeletons();}})();$watchPatch$bigScreenPatch"""
+    return """(function(){window.__tfCfg=$cfg;window.__stDataSaver=${settings.dataSaverMode};if(window.__tfSync){window.__tfSync();}if(window.__stSyncSkeletons){window.__stSyncSkeletons();}})();$watchPatch"""
   }
 
   fun buildCoreInjectionScript(
@@ -307,7 +337,7 @@ object YouTubeAdBlocker {
         initialDataSaver = settings.dataSaverMode,
         initialAutoPlayNext = settings.autoPlayNext,
       )
-    val layoutScript = BigScreenModeScripts.buildLayoutScript(settings.layoutMode)
+    val layoutScript = BigScreenModeScripts.buildLayoutScript()
     return "$coreJs\n$liteCssScript\n$skeletonScript\n$watchScript\n$layoutScript"
   }
 }

@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -124,7 +121,7 @@ fun BookmarksSheet(
           modifier = Modifier.testTag("bookmarks_close_button"),
         ) {
           Icon(
-            imageVector = Icons.Rounded.Close,
+            painter = painterResource(R.drawable.ic_close),
             contentDescription = stringResource(R.string.cd_close_bookmarks),
           )
         }
@@ -203,7 +200,7 @@ private fun SavedBookmarksContent(
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
-              imageVector = Icons.Rounded.PlayArrow,
+              painter = painterResource(R.drawable.ic_media_play),
               contentDescription = stringResource(R.string.cd_play_bookmark),
               tint = MaterialTheme.colorScheme.onPrimaryContainer,
               modifier = Modifier.size(24.dp),
@@ -275,7 +272,7 @@ private fun WatchHistoryContent(
         ) {
           Box {
             Icon(
-              imageVector = Icons.Rounded.PlayArrow,
+              painter = painterResource(R.drawable.ic_media_play),
               contentDescription = stringResource(R.string.cd_play_bookmark),
               tint = MaterialTheme.colorScheme.onSecondaryContainer,
               modifier = Modifier.align(Alignment.Center).size(24.dp),

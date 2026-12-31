@@ -79,44 +79,6 @@ object CacheCleaner {
   }
 
   /**
-   * Returns current combined disposable media + app cache size in bytes.
-   */
-  fun measureDisposableCacheBytes(context: Context): Long {
-    var total = 0L
-    context.cacheDir?.let { total += computeSize(it) }
-    context.codeCacheDir?.let { total += computeSize(it) }
-    val dataDir = context.applicationInfo.dataDir?.let { File(it) }
-    if (dataDir != null) {
-      for (relative in MEDIA_CACHE_DIRS + APP_CACHE_DIRS) {
-        val dir = File(dataDir, relative)
-        if (dir.exists() && dir.isDirectory) {
-          total += computeSize(dir)
-        }
-      }
-    }
-    return total
-  }
-
-  /**
-   * Returns current disposable media cache size in bytes.
-   */
-  fun measureMediaCacheBytes(context: Context): Long {
-    var total = 0L
-    context.cacheDir?.let {
-      val mc = File(it, "media_cache")
-      if (mc.exists()) total += computeSize(mc)
-    }
-    val dataDir = context.applicationInfo.dataDir?.let { File(it) }
-    if (dataDir != null) {
-      for (relative in MEDIA_CACHE_DIRS) {
-        val dir = File(dataDir, relative)
-        if (dir.exists() && dir.isDirectory) total += computeSize(dir)
-      }
-    }
-    return total
-  }
-
-  /**
    * Evicts oldest eligible files across [dirs] when total bytes exceed [maxBytes],
    * stopping as soon as total drops to or below [targetBytes].
    */
@@ -190,16 +152,5 @@ object CacheCleaner {
       lower.endsWith(".journal") ||
       lower == "index" ||
       lower.startsWith("the-real-index")
-  }
-
-  private fun computeSize(file: File): Long {
-    if (!file.exists()) return 0L
-    if (file.isFile) return file.length()
-    var sum = 0L
-    val children = file.listFiles() ?: return 0L
-    for (child in children) {
-      sum += computeSize(child)
-    }
-    return sum
   }
 }

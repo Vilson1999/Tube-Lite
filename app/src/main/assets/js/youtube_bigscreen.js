@@ -1,5 +1,4 @@
 (function(){
-  window.__stLandscapeMode = __INIT_LANDSCAPE__;
   if (window.__stBigScreenInstalled) {
     if (window.__stSyncBigScreen) window.__stSyncBigScreen();
     return;
@@ -13,281 +12,8 @@
   var resizeTimer = null;
   var delayedTimer = null;
 
-  var isDispatchingOrientation = false;
-  var currentSpoofedLandscape = null;
-  var origOrientationDesc = null;
-  var origScreenOrientation = null;
-  var origScreenOrientationDesc = null;
-  var origScreenDims = null;
-  var origMatchMedia = null;
-  var spoofedMqlEntries = [];
-  var fakeScreenOrientationListeners = {};
-  var fakeScreenOrientation = null;
-
-  function captureOriginalOrientationApis() {
-    if (origScreenDims) return;
-    try { origOrientationDesc = Object.getOwnPropertyDescriptor(window, 'orientation') || null; } catch (e) {}
-    try {
-      origScreenOrientation = (window.screen && window.screen.orientation) ? window.screen.orientation : null;
-      origScreenOrientationDesc = window.screen ? (Object.getOwnPropertyDescriptor(window.screen, 'orientation') || null) : null;
-    } catch (e) {}
-    var sw = (window.screen && typeof window.screen.width === 'number') ? window.screen.width : 360;
-    var sh = (window.screen && typeof window.screen.height === 'number') ? window.screen.height : 800;
-    var aw = (window.screen && typeof window.screen.availWidth === 'number') ? window.screen.availWidth : sw;
-    var ah = (window.screen && typeof window.screen.availHeight === 'number') ? window.screen.availHeight : sh;
-    origScreenDims = {
-      width: sw,
-      height: sh,
-      availWidth: aw,
-      availHeight: ah,
-      widthDesc: null,
-      heightDesc: null,
-      availWidthDesc: null,
-      availHeightDesc: null,
-    };
-    try { origScreenDims.widthDesc = Object.getOwnPropertyDescriptor(window.screen, 'width') || null; } catch (e) {}
-    try { origScreenDims.heightDesc = Object.getOwnPropertyDescriptor(window.screen, 'height') || null; } catch (e) {}
-    try { origScreenDims.availWidthDesc = Object.getOwnPropertyDescriptor(window.screen, 'availWidth') || null; } catch (e) {}
-    try { origScreenDims.availHeightDesc = Object.getOwnPropertyDescriptor(window.screen, 'availHeight') || null; } catch (e) {}
-    try { origMatchMedia = (typeof window.matchMedia === 'function') ? window.matchMedia.bind(window) : null; } catch (e) {}
-  }
-
-  function makeFakeOrientationEvent(type) {
-    try { return new Event(type); } catch (e) { return { type: type }; }
-  }
-
-  function dispatchFakeScreenOrientationChange() {
-    var ev = makeFakeOrientationEvent('change');
-    if (fakeScreenOrientation && typeof fakeScreenOrientation.onchange === 'function') {
-      try { fakeScreenOrientation.onchange(ev); } catch (e) {}
-    }
-    var list = fakeScreenOrientationListeners['change'];
-    if (list && list.length) {
-      for (var i = 0; i < list.length; i++) {
-        try { list[i].call(fakeScreenOrientation, ev); } catch (e) {}
-      }
-    }
-  }
-
-  function ensureFakeScreenOrientation() {
-    if (fakeScreenOrientation) return fakeScreenOrientation;
-    fakeScreenOrientation = {
-      type: 'landscape-primary',
-      angle: 90,
-      onchange: null,
-      lock: function() { return Promise.resolve(); },
-      unlock: function() {},
-      addEventListener: function(type, fn) {
-        if (!type || typeof fn !== 'function') return;
-        if (!fakeScreenOrientationListeners[type]) fakeScreenOrientationListeners[type] = [];
-        if (fakeScreenOrientationListeners[type].indexOf(fn) === -1) {
-          fakeScreenOrientationListeners[type].push(fn);
-        }
-      },
-      removeEventListener: function(type, fn) {
-        var list = fakeScreenOrientationListeners[type];
-        if (!list) return;
-        var idx = list.indexOf(fn);
-        if (idx !== -1) list.splice(idx, 1);
-      },
-      dispatchEvent: function(ev) {
-        if (!ev || !ev.type) return true;
-        if (ev.type === 'change' && typeof fakeScreenOrientation.onchange === 'function') {
-          try { fakeScreenOrientation.onchange(ev); } catch (e) {}
-        }
-        var list = fakeScreenOrientationListeners[ev.type];
-        if (list) {
-          for (var i = 0; i < list.length; i++) {
-            try { list[i].call(fakeScreenOrientation, ev); } catch (e) {}
-          }
-        }
-        return true;
-      },
-    };
-    return fakeScreenOrientation;
-  }
-
-  function computeSpoofedOrientationMatch(query, landscape) {
-    if (!query || typeof query !== 'string') return null;
-    var q = query.toLowerCase();
-    var hasLand = /orientation\s*:\s*landscape/.test(q);
-    var hasPort = /orientation\s*:\s*portrait/.test(q);
-    if (hasLand && !hasPort) return !!landscape;
-    if (hasPort && !hasLand) return !landscape;
-    return null;
-  }
-
-  function installSpoofedMatchMedia() {
-    if (!origMatchMedia) return;
-    window.matchMedia = function(query) {
-      var realMql = origMatchMedia(query);
-      var initialOverride = computeSpoofedOrientationMatch(query, isLandscapeRequested());
-      if (initialOverride === null) return realMql;
-
-      var entry = {
-        query: query,
-        lastMatches: initialOverride,
-        listeners: [],
-        legacyListeners: [],
-        onchange: null,
-      };
-      spoofedMqlEntries.push(entry);
-      if (spoofedMqlEntries.length > 64) spoofedMqlEntries.shift();
-
-      var proxyMql = {
-        get matches() {
-          var ov = computeSpoofedOrientationMatch(query, currentSpoofedLandscape === true);
-          return ov === null ? (realMql ? realMql.matches : false) : ov;
-        },
-        get media() { return (realMql && realMql.media) ? realMql.media : String(query); },
-        get onchange() { return entry.onchange; },
-        set onchange(fn) { entry.onchange = (typeof fn === 'function') ? fn : null; },
-        addEventListener: function(type, fn) {
-          if (type === 'change' && typeof fn === 'function' && entry.listeners.indexOf(fn) === -1) {
-            entry.listeners.push(fn);
-          }
-        },
-        removeEventListener: function(type, fn) {
-          if (type !== 'change') return;
-          var idx = entry.listeners.indexOf(fn);
-          if (idx !== -1) entry.listeners.splice(idx, 1);
-        },
-        addListener: function(fn) {
-          if (typeof fn === 'function' && entry.legacyListeners.indexOf(fn) === -1) {
-            entry.legacyListeners.push(fn);
-          }
-        },
-        removeListener: function(fn) {
-          var idx = entry.legacyListeners.indexOf(fn);
-          if (idx !== -1) entry.legacyListeners.splice(idx, 1);
-        },
-        dispatchEvent: function() { return true; },
-      };
-      entry.mql = proxyMql;
-      return proxyMql;
-    };
-  }
-
-  function notifySpoofedMatchMedia(landscape) {
-    for (var i = 0; i < spoofedMqlEntries.length; i++) {
-      var entry = spoofedMqlEntries[i];
-      var nextMatches = computeSpoofedOrientationMatch(entry.query, landscape);
-      if (nextMatches === null || nextMatches === entry.lastMatches) continue;
-      entry.lastMatches = nextMatches;
-      var ev = { matches: nextMatches, media: entry.query, type: 'change' };
-      if (typeof entry.onchange === 'function') {
-        try { entry.onchange(ev); } catch (e) {}
-      }
-      for (var li = 0; li < entry.listeners.length; li++) {
-        try { entry.listeners[li].call(entry.mql, ev); } catch (e) {}
-      }
-      for (var gi = 0; gi < entry.legacyListeners.length; gi++) {
-        try { entry.legacyListeners[gi].call(entry.mql, ev); } catch (e) {}
-      }
-    }
-  }
-
-  function restoreDescriptor(target, prop, savedDesc) {
-    if (!target) return;
-    try {
-      if (savedDesc) Object.defineProperty(target, prop, savedDesc);
-      else delete target[prop];
-    } catch (e) {}
-  }
-
-  function fireOrientationEvents(landscape) {
-    isDispatchingOrientation = true;
-    try {
-      notifySpoofedMatchMedia(landscape);
-      if (landscape) {
-        dispatchFakeScreenOrientationChange();
-      } else if (origScreenOrientation && typeof origScreenOrientation.dispatchEvent === 'function') {
-        try { origScreenOrientation.dispatchEvent(makeFakeOrientationEvent('change')); } catch (e) {}
-      }
-      try { window.dispatchEvent(makeFakeOrientationEvent('orientationchange')); } catch (e) {}
-      try { window.dispatchEvent(makeFakeOrientationEvent('resize')); } catch (e) {}
-    } finally {
-      isDispatchingOrientation = false;
-    }
-  }
-
   function isShortsPlayerPage() {
     return (location.pathname || '').indexOf('/shorts') === 0;
-  }
-
-  function isLandscapeRequested() {
-    return window.__stLandscapeMode === true;
-  }
-
-  function applySpoofedOrientation(wantLandscape) {
-    var root = document.documentElement;
-    if (root) {
-      var modeAttr = wantLandscape ? 'landscape' : 'portrait';
-      if (root.getAttribute('data-st-device-mode') !== modeAttr) {
-        root.setAttribute('data-st-device-mode', modeAttr);
-      }
-    }
-    if (currentSpoofedLandscape === wantLandscape) return;
-    captureOriginalOrientationApis();
-    currentSpoofedLandscape = wantLandscape;
-
-    if (wantLandscape) {
-      var landW = Math.max(origScreenDims.width, origScreenDims.height);
-      var landH = Math.min(origScreenDims.width, origScreenDims.height);
-      var availW = Math.max(origScreenDims.availWidth, origScreenDims.availHeight);
-      var availH = Math.min(origScreenDims.availWidth, origScreenDims.availHeight);
-      try {
-        Object.defineProperty(window, 'orientation', {
-          configurable: true,
-          enumerable: true,
-          get: function() { return 90; },
-        });
-      } catch (e) {}
-      try {
-        if (window.screen) {
-          Object.defineProperty(window.screen, 'orientation', {
-            configurable: true,
-            enumerable: true,
-            get: function() { return ensureFakeScreenOrientation(); },
-          });
-          Object.defineProperty(window.screen, 'width', {
-            configurable: true,
-            enumerable: true,
-            get: function() { return landW; },
-          });
-          Object.defineProperty(window.screen, 'height', {
-            configurable: true,
-            enumerable: true,
-            get: function() { return landH; },
-          });
-          Object.defineProperty(window.screen, 'availWidth', {
-            configurable: true,
-            enumerable: true,
-            get: function() { return availW; },
-          });
-          Object.defineProperty(window.screen, 'availHeight', {
-            configurable: true,
-            enumerable: true,
-            get: function() { return availH; },
-          });
-        }
-      } catch (e) {}
-      installSpoofedMatchMedia();
-      fireOrientationEvents(true);
-    } else {
-      restoreDescriptor(window, 'orientation', origOrientationDesc);
-      if (window.screen) {
-        restoreDescriptor(window.screen, 'orientation', origScreenOrientationDesc);
-        restoreDescriptor(window.screen, 'width', origScreenDims.widthDesc);
-        restoreDescriptor(window.screen, 'height', origScreenDims.heightDesc);
-        restoreDescriptor(window.screen, 'availWidth', origScreenDims.availWidthDesc);
-        restoreDescriptor(window.screen, 'availHeight', origScreenDims.availHeightDesc);
-      }
-      if (origMatchMedia) {
-        try { window.matchMedia = origMatchMedia; } catch (e) {}
-      }
-      fireOrientationEvents(false);
-    }
   }
 
   function isWatchPage() {
@@ -479,8 +205,14 @@
       '  position:static !important;inset:auto !important;aspect-ratio:1 / 1 !important;border-radius:50% !important;width:100% !important;height:100% !important;object-fit:cover !important;',
       '}',
       'html[data-st-shorts-single-row="1"] [data-st-shorts-shelf="1"] .reel-shelf-expand,html[data-st-shorts-single-row="1"] [data-st-shorts-shelf="1"] .ytGridShelfViewModelGridShelfExpandButton,html[data-st-shorts-single-row="1"] ytm-reel-shelf-renderer .reel-shelf-expand{display:none !important;}',
-      'html[data-st-device-mode="landscape"] #player-container-id,html[data-st-device-mode="landscape"] #movie_player,html[data-st-device-mode="landscape"] .html5-video-player{width:100% !important;max-width:100% !important;aspect-ratio:16 / 9 !important;}',
-      'html[data-st-device-mode="landscape"] [data-st-single-list="1"] > [data-st-poster-card="1"]{width:100% !important;max-width:100% !important;}'
+      '@supports not (aspect-ratio: 16 / 9){',
+      '  html[data-st-single-poster="1"] [data-st-poster-thumb="1"],html[data-st-single-poster="1"] [data-st-poster-card="1"] .media-item-thumbnail-container,html[data-st-single-poster="1"] [data-st-poster-card="1"] .compact-media-item-image,html[data-st-single-poster="1"] [data-st-poster-card="1"] ytm-thumbnail-cover,html[data-st-single-poster="1"] [data-st-poster-card="1"] yt-thumbnail-view-model,html[data-st-single-poster="1"] [data-st-poster-card="1"] .yt-lockup-view-model-wiz__content-image,html[data-st-single-poster="1"] [data-st-poster-card="1"] .yt-lockup-view-model__content-image,html[data-st-single-poster="1"] [data-st-poster-card="1"] .ytLockupViewModelContentImage,html[data-st-single-poster="1"] ytm-video-with-context-renderer .media-item-thumbnail-container,html[data-st-single-poster="1"] ytm-compact-video-renderer .compact-media-item-image,html[data-st-single-poster="1"] ytm-compact-video-renderer .media-item-thumbnail-container,html[data-st-single-poster="1"] ytm-compact-radio-renderer .compact-media-item-image,html[data-st-single-poster="1"] ytm-compact-playlist-renderer .compact-media-item-image{height:0 !important;padding-top:56.25% !important;}',
+      '  html[data-st-single-poster="1"] [data-st-poster-card="1"] .video-thumbnail-container-large,html[data-st-single-poster="1"] [data-st-poster-card="1"] .video-thumbnail-container-compact,html[data-st-single-poster="1"] [data-st-poster-card="1"] .ytThumbnailViewModelImage,html[data-st-single-poster="1"] [data-st-poster-card="1"] .yt-thumbnail-view-model__image,html[data-st-single-poster="1"] [data-st-poster-card="1"] .yt-thumbnail-view-model-wiz__image,html[data-st-single-poster="1"] ytm-compact-video-renderer .video-thumbnail-container-compact,html[data-st-single-poster="1"] ytm-compact-radio-renderer .video-thumbnail-container-compact,html[data-st-single-poster="1"] ytm-compact-playlist-renderer .video-thumbnail-container-compact,html[data-st-single-poster="1"] ytm-video-with-context-renderer .video-thumbnail-container-large{position:absolute !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100% !important;height:100% !important;padding-top:0 !important;}',
+      '  html[data-st-shorts-single-row="1"] [data-st-short-thumb="1"],html[data-st-shorts-single-row="1"] [data-st-short-item="1"] .shortsLockupViewModelHostThumbnailContainer,html[data-st-shorts-single-row="1"] [data-st-short-item="1"] .shortsLockupViewModelHostThumbnailParentContainer,html[data-st-shorts-single-row="1"] [data-st-short-item="1"] .ytm-shorts-lockup-view-model-v2__thumbnail-container,html[data-st-shorts-single-row="1"] [data-st-short-item="1"] .reel-item-image-container,html[data-st-shorts-single-row="1"] [data-st-short-item="1"] yt-thumbnail-view-model{height:0 !important;padding-top:177.7778% !important;}',
+      '}',
+      '@supports not (gap: 1px){',
+      '  html[data-st-shorts-single-row="1"] [data-st-shorts-row="1"] > :not([data-st-shorts-row-flatten="1"]):not(style):not(template):not(dom-repeat):not(script):not([hidden]),html[data-st-shorts-single-row="1"] [data-st-short-item="1"]{margin-right:10px !important;}',
+      '}'
     ].join('');
     (document.head || document.documentElement).appendChild(s);
   }
@@ -1125,7 +857,6 @@
     if (isShortsPlayerPage()) {
       if (root.hasAttribute('data-st-shorts-single-row')) root.removeAttribute('data-st-shorts-single-row');
       if (root.hasAttribute('data-st-single-poster')) root.removeAttribute('data-st-single-poster');
-      applySpoofedOrientation(false);
       return;
     }
 
@@ -1138,7 +869,6 @@
     }
 
     if (root.getAttribute('data-st-single-poster') !== '1') root.setAttribute('data-st-single-poster', '1');
-    applySpoofedOrientation(isLandscapeRequested());
     scanSinglePosterCards();
   }
 
@@ -1160,8 +890,8 @@
   }
 
   applyBigScreenMode(true);
-  window.addEventListener('resize', function() { if (!isDispatchingOrientation) scheduleSync(false); }, { passive: true });
-  window.addEventListener('orientationchange', function() { if (!isDispatchingOrientation) scheduleSync(false); }, { passive: true });
+  window.addEventListener('resize', function() { scheduleSync(false); }, { passive: true });
+  window.addEventListener('orientationchange', function() { scheduleSync(false); }, { passive: true });
   ['yt-navigate-finish', 'yt-page-data-updated', 'popstate', 'DOMContentLoaded', 'load'].forEach(function(ev) {
     window.addEventListener(ev, function() {
       if (ev === 'yt-navigate-finish') highPriorityThumbCount = 0;

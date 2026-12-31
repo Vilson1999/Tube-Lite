@@ -58,7 +58,7 @@ object MediaNotificationHelper {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var thumbJob: Job? = null
   @Volatile private var isNotificationActive = false
-  private const val MAX_CACHED_THUMBS = 4
+  private const val MAX_CACHED_THUMBS = 3
   private val thumbCache =
     object : LinkedHashMap<String, Bitmap>(MAX_CACHED_THUMBS, 0.75f, true) {
       override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
@@ -346,7 +346,7 @@ object MediaNotificationHelper {
       val opts =
         BitmapFactory.Options().apply {
           inSampleSize = sample
-          inPreferredConfig = if (highRes) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+          inPreferredConfig = Bitmap.Config.RGB_565
         }
       val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
       if (decoded.width <= 0 || decoded.height <= 0) return null

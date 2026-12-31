@@ -209,10 +209,10 @@
       '.st-sk-grid[data-cols="3"]{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 12px;padding:0 12px;}',
       '.st-sk-card{display:flex;flex-direction:column;width:100%;box-sizing:border-box;}',
       '.st-sk-thumb{position:relative;width:100%;aspect-ratio:16 / 9;background:var(--st-sk-bg);overflow:hidden;}',
-      '.st-sk-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}',
+      '.st-sk-thumb img{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;object-fit:cover;display:block;}',
       '.st-sk-meta{display:flex;gap:10px;padding:10px 12px 4px 12px;align-items:flex-start;box-sizing:border-box;}',
       '.st-sk-avatar{position:relative;width:36px;height:36px;border-radius:50%;flex:0 0 36px;background:var(--st-sk-bg);overflow:hidden;}',
-      '.st-sk-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;}',
+      '.st-sk-avatar img{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;object-fit:cover;display:block;}',
       '.st-sk-lines{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;padding-top:2px;}',
       '.st-sk-line{height:12px;border-radius:4px;background:var(--st-sk-bg);}',
       '.st-sk-line.st-short{width:62%;height:10px;}',
@@ -220,6 +220,7 @@
       '.st-sk-sub{font-family:Roboto,Arial,sans-serif;font-size:12px;line-height:1.25;color:var(--st-sk-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
       '.st-sk-shorts-row{display:flex;gap:10px;padding:10px 12px 14px 12px;overflow:hidden;box-sizing:border-box;}',
       '.st-sk-short-card{flex:0 0 148px;width:148px;aspect-ratio:9 / 16;border-radius:10px;background:var(--st-sk-bg);}',
+      '@supports not (aspect-ratio: 16 / 9){.st-sk-thumb{height:0;padding-top:56.25%;}.st-sk-short-card{height:0;padding-top:177.7778%;}}',
       '.st-skel-anim .st-sk-thumb,.st-skel-anim .st-sk-avatar,.st-skel-anim .st-sk-line,.st-skel-anim .st-sk-chip,.st-skel-anim .st-sk-short-card{background:linear-gradient(90deg,var(--st-sk-bg) 25%,var(--st-sk-hi) 50%,var(--st-sk-bg) 75%);background-size:200% 100%;animation:st-skel-shimmer 1.2s ease-in-out infinite;}'
     ].join('');
     (document.head || document.documentElement).appendChild(s);

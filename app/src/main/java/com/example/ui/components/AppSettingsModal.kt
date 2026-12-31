@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,13 +35,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.AppSettings
-import com.example.data.LayoutMode
 import com.example.data.ThemeMode
 import com.example.data.VideoQualityPref
 import java.util.Locale
@@ -57,7 +55,6 @@ fun AppSettingsModal(
   onDismiss: () -> Unit,
   onThemeModeChanged: (ThemeMode) -> Unit,
   onSyncSystemBarsChanged: (Boolean) -> Unit,
-  onLayoutModeChanged: (LayoutMode) -> Unit,
   onDataSaverChanged: (Boolean) -> Unit,
   onAudioModeChanged: (Boolean) -> Unit,
   onAutoPlayNextChanged: (Boolean) -> Unit,
@@ -109,7 +106,7 @@ fun AppSettingsModal(
           modifier = Modifier.testTag("settings_close_button"),
         ) {
           Icon(
-            imageVector = Icons.Rounded.Close,
+            painter = painterResource(R.drawable.ic_close),
             contentDescription = stringResource(R.string.cd_close_settings),
           )
         }
@@ -165,41 +162,6 @@ fun AppSettingsModal(
               onCheckedChange = onSyncSystemBarsChanged,
               testTag = "setting_sync_system_bars",
             )
-            SettingsDivider()
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = stringResource(R.string.setting_layout_mode),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-              )
-              Text(
-                text = stringResource(R.string.setting_layout_mode_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                listOf(
-                  LayoutMode.PORTRAIT to (R.string.setting_layout_portrait to "setting_layout_portrait"),
-                  LayoutMode.LANDSCAPE to (R.string.setting_layout_landscape to "setting_layout_landscape"),
-                ).forEach { (mode, labelAndTag) ->
-                  FilterChip(
-                    selected = settings.layoutMode == mode,
-                    onClick = { onLayoutModeChanged(mode) },
-                    label = { Text(stringResource(labelAndTag.first)) },
-                    modifier =
-                      Modifier.weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag(labelAndTag.second),
-                  )
-                }
-              }
-            }
           }
         }
 

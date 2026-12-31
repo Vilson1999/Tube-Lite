@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +114,15 @@ private fun getOrExtractThumbnailColor(cacheKey: String, source: Bitmap): Color 
     colorCache[cacheKey] = extracted
   }
   return extracted
+}
+
+/**
+ * Drops cached MiniPlayerBar bitmaps and colors under memory pressure or shutdown
+ * so GC can reclaim them without risking drawing a recycled bitmap mid-frame.
+ */
+fun releaseMiniPlayerCaches() {
+  synchronized(backdropCacheLock) { backdropCache.clear() }
+  synchronized(colorCacheLock) { colorCache.clear() }
 }
 
 /**
@@ -437,7 +444,7 @@ fun MiniPlayerBar(
             )
           } else {
             Icon(
-              imageVector = Icons.Rounded.PlayArrow,
+              painter = painterResource(R.drawable.ic_media_play),
               contentDescription = stringResource(R.string.cd_popup_play),
               tint = iconTint,
               modifier = Modifier.size(32.dp),
@@ -635,37 +642,69 @@ private fun boxBlurInPlace(bitmap: Bitmap, radius: Int, passes: Int) {
   bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
   repeat(passes) {
-    // Horizontal pass
+    // Horizontal O(w*h) sliding-window pass
     for (y in 0 until h) {
       val rowOffset = y * w
+      var rSum = 0; var gSum = 0; var bSum = 0; var count = 0
+      val initEnd = radius.coerceAtMost(w - 1)
+      for (x in 0..initEnd) {
+        val c = pixels[rowOffset + x]
+        rSum += (c shr 16) and 0xFF
+        gSum += (c shr 8) and 0xFF
+        bSum += c and 0xFF
+        count++
+      }
       for (x in 0 until w) {
-        var r = 0; var g = 0; var b = 0; var count = 0
-        val startX = (x - radius).coerceAtLeast(0)
-        val endX = (x + radius).coerceAtMost(w - 1)
-        for (kx in startX..endX) {
-          val c = pixels[rowOffset + kx]
-          r += (c shr 16) and 0xFF
-          g += (c shr 8) and 0xFF
-          b += c and 0xFF
+        temp[rowOffset + x] =
+          (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+        val addX = x + radius + 1
+        if (addX < w) {
+          val cAdd = pixels[rowOffset + addX]
+          rSum += (cAdd shr 16) and 0xFF
+          gSum += (cAdd shr 8) and 0xFF
+          bSum += cAdd and 0xFF
           count++
         }
-        temp[rowOffset + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+        val remX = x - radius
+        if (remX >= 0) {
+          val cRem = pixels[rowOffset + remX]
+          rSum -= (cRem shr 16) and 0xFF
+          gSum -= (cRem shr 8) and 0xFF
+          bSum -= cRem and 0xFF
+          count--
+        }
       }
     }
-    // Vertical pass
+    // Vertical O(w*h) sliding-window pass
     for (x in 0 until w) {
+      var rSum = 0; var gSum = 0; var bSum = 0; var count = 0
+      val initEnd = radius.coerceAtMost(h - 1)
+      for (y in 0..initEnd) {
+        val c = temp[y * w + x]
+        rSum += (c shr 16) and 0xFF
+        gSum += (c shr 8) and 0xFF
+        bSum += c and 0xFF
+        count++
+      }
       for (y in 0 until h) {
-        var r = 0; var g = 0; var b = 0; var count = 0
-        val startY = (y - radius).coerceAtLeast(0)
-        val endY = (y + radius).coerceAtMost(h - 1)
-        for (ky in startY..endY) {
-          val c = temp[ky * w + x]
-          r += (c shr 16) and 0xFF
-          g += (c shr 8) and 0xFF
-          b += c and 0xFF
+        pixels[y * w + x] =
+          (0xFF shl 24) or ((rSum / count) shl 16) or ((gSum / count) shl 8) or (bSum / count)
+        val addY = y + radius + 1
+        if (addY < h) {
+          val cAdd = temp[addY * w + x]
+          rSum += (cAdd shr 16) and 0xFF
+          gSum += (cAdd shr 8) and 0xFF
+          bSum += cAdd and 0xFF
           count++
         }
-        pixels[y * w + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
+        val remY = y - radius
+        if (remY >= 0) {
+          val cRem = temp[remY * w + x]
+          rSum -= (cRem shr 16) and 0xFF
+          gSum -= (cRem shr 8) and 0xFF
+          bSum -= cRem and 0xFF
+          count--
+        }
       }
     }
   }

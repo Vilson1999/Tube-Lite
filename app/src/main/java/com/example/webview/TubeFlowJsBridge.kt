@@ -7,7 +7,6 @@ class TubeFlowJsBridge(
   private val onAdBlockedCount: (count: Int) -> Unit,
   private val onPlaybackChanged: (isPlaying: Boolean, videoWidth: Int, videoHeight: Int) -> Unit,
   private val onAudioModeToggled: (enabled: Boolean) -> Unit,
-  private val onBPlayToggled: (enabled: Boolean) -> Unit,
   private val onMediaInfo: (videoId: String, title: String, thumbUrl: String) -> Unit,
   private val onPlaybackProgress: (currentSec: Float, durationSec: Float) -> Unit = { _, _ -> },
   private val onDataSaverToggled: (enabled: Boolean) -> Unit = {},
@@ -44,12 +43,6 @@ class TubeFlowJsBridge(
   fun onAudioModeChanged(enabled: Boolean) {
     if (!isBridgeAllowed()) return
     onAudioModeToggled(enabled)
-  }
-
-  @JavascriptInterface
-  fun onBPlayChanged(enabled: Boolean) {
-    if (!isBridgeAllowed()) return
-    onBPlayToggled(enabled)
   }
 
   @JavascriptInterface
